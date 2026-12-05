@@ -1,0 +1,13 @@
+requests
+python-dotenv
+pandas
+pyarrow
+confluent-kafka
+pyspark==3.5.3
+delta-spark==3.2.0
+pymongo
+scikit-learn
+joblib
+streamlit
+plotly
+pytest

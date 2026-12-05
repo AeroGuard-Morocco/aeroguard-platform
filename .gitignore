@@ -1,7 +1,12 @@
-.env
 .venv/
+.venv-airflow/
+.airflow/
+.env
 __pycache__/
-credentials.json
+*.pyc
+.ipynb_checkpoints/
 data/
 checkpoints/
 models/
+credentials.json
+.streamlit/secrets.toml
