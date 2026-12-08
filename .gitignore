@@ -9,3 +9,12 @@ checkpoints/
 models/
 credentials.json
 .streamlit/secrets.toml
+data/
+.env
+.venv/
+__pycache__/
+checkpoints/
+*.sqlite
+*.dbgit lfs track "data/**"
+
+git add .gitattributes .gitignore
