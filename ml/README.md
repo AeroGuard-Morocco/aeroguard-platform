@@ -74,7 +74,7 @@ Source : `data/processed/history_enriched.jsonl` (jointure aérien + météo de 
 | COVID | trafic quasi nul d'avril à octobre 2020 | Visible dans l'onglet Trafic |
 | Phase de vol | ~77 % des positions au-dessus de 7 000 m | La zone pilote est surtout **survolée** |
 | Météo surface (ERA5) | 98,5 % des positions (absente en 2026-12) | — |
-| Météo 250 hPa (GFS) | 0 % avant 2021, 100 % ensuite | Cohortes ML à partir de 2021 |
+| Météo 250 hPa (GFS) | 0 % avant avril 2021, 100 % ensuite | Cohortes ML à partir de 2021-04 |
 | Météo « à l'altitude » | 29 % (écart altitude / 250 hPa ≤ 1 000 m) | Jamais de vent de surface présenté comme vent en croisière |
 | Corrélation cinématique × météo | \|r\| ≤ 0,10 partout | Apport attendu faible, à mesurer |
 | Variance météo entre les mois | 74 à 98 % pour température, pression et 250 hPa | La météo décrit surtout « quel mois » |
