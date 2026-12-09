@@ -18,6 +18,7 @@ Sorties :
 """
 import hashlib
 import json
+import platform
 import sys
 import time
 from datetime import datetime, timezone
@@ -26,6 +27,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.ensemble import IsolationForest, RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
@@ -213,6 +215,9 @@ def main():
             "missing_values": "position non scoree si une caracteristique manque (pas d'imputation)",
             "hyperparameters": {"n_estimators": 200, "max_samples": 2048, "random_state": SEED},
             "preprocessing": "aucun (Isolation Forest est insensible a l'echelle)",
+            "environment": {"python": platform.python_version(), "scikit-learn": sklearn.__version__,
+                            "numpy": np.__version__, "pandas": pd.__version__,
+                            "note": "charger le .joblib avec la meme version de scikit-learn"},
             "models": {}}
     for name, (m, threshold, feats) in iforest.items():
         center = tr[feats].median()

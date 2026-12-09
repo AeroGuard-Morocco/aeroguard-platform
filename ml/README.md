@@ -15,11 +15,11 @@ de comportements de trajectoire inhabituels, par rapport à la cinématique seul
 
 ## 1. Démarrage rapide (4 commandes)
 
-Depuis la racine du dépôt, dans le terminal de VS Code :
+Depuis la racine du dépôt, dans le terminal de VS Code, avec **Python 3.11** (version commune de l'équipe) :
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\activate            # Linux / macOS : source .venv/bin/activate
+py -3.11 -m venv .venv            # Ubuntu WSL2 : python3.11 -m venv .venv
+.venv\Scripts\activate            # Ubuntu WSL2 : source .venv/bin/activate
 pip install -r requirements-m3.txt
 git lfs pull --include="data/processed/history_enriched.jsonl"
 ```
@@ -47,6 +47,10 @@ Dans VS Code, les deux premières étapes sont aussi disponibles dans **Exécute
 | M3.3 Comparer les modèles | Isolation Forest A vs B + Random Forest avec/sans météo | `ml/train.py`, `reports/ml_report.md` |
 | M3.4 Construire Streamlit | Carte, trafic, alertes, trajectoire, qualité, modèles | `dashboard/app.py` |
 | Livraison à M2 | Modèle, empreinte SHA-256, caractéristiques, seuil | `ml/models/model_card.json` |
+| M3.5 Recette et déploiement | À faire en semaine 4 : service Streamlit dans le Compose intégré, guide de lancement, captures, vidéo | `docker-compose.yml` |
+
+Les versions sont figées dans `requirements-m3.txt` et testées ensemble sous Python 3.11 :
+numpy 1.26 et pandas 2.2 restent compatibles avec PySpark 3.5.3, qui charge le modèle côté M2.
 
 ```
 ml/features.py          lecture, segments, dérivées, règles (code partagé)
@@ -74,7 +78,7 @@ Source : `data/processed/history_enriched.jsonl` (jointure aérien + météo de 
 | COVID | trafic quasi nul d'avril à octobre 2020 | Visible dans l'onglet Trafic |
 | Phase de vol | ~77 % des positions au-dessus de 7 000 m | La zone pilote est surtout **survolée** |
 | Météo surface (ERA5) | 98,5 % des positions (absente en 2026-12) | — |
-| Météo 250 hPa (GFS) | 0 % avant 2021, 100 % ensuite | Cohortes ML à partir de 2021 |
+| Météo 250 hPa (GFS) | 0 % avant avril 2021, 100 % ensuite | Cohortes ML à partir de 2021-04 |
 | Météo « à l'altitude » | 29 % (écart altitude / 250 hPa ≤ 1 000 m) | Jamais de vent de surface présenté comme vent en croisière |
 | Corrélation cinématique × météo | \|r\| ≤ 0,10 partout | Apport attendu faible, à mesurer |
 | Variance météo entre les mois | 74 à 98 % pour température, pression et 250 hPa | La météo décrit surtout « quel mois » |
@@ -202,7 +206,10 @@ En-tête : dates des données, mode, heure de traitement et indicateurs clés. L
 * prétraitement : aucun (calcul des dérivées depuis la position précédente du même avion, voir
   `add_kinematics`) ;
 * valeurs manquantes : position non notée ; périmètre : en vol, altitude ≥ 7 000 m ;
-* seuil d'alerte et versions `isoforest-v1` / `rules-v1`.
+* seuil d'alerte et versions `isoforest-v1` / `rules-v1` ;
+* `environment` : versions de Python, scikit-learn, numpy et pandas utilisées. Un fichier `.joblib` doit être
+  chargé avec la **même version de scikit-learn** : le plus simple est de relancer `python ml/train.py`
+  dans l'environnement Spark.
 
 En streaming, les dérivées exigent de garder la dernière position de chaque avion entre micro-lots.
 
@@ -231,5 +238,8 @@ En streaming, les dérivées exigent de garder la dernière position de chaque a
 * Une heure par mois et une zone pilote (32–36°N, 9–5°W) : les résultats ne couvrent pas tout le trafic marocain.
 * Météo au pas de 1° et d'une heure : trop grossière pour décrire la situation d'un vol précis.
 * Les seuils des règles et le centile d'alerte sont expérimentaux.
-* Suite : brancher le mode Direct sur MongoDB (`positions_current`, `alerts`), ajouter Streamlit au
-  `docker-compose.yml`, planifier `ml/train.py` dans Airflow (M1).
+* Suite, selon la répartition du plan :
+  * **M3** (déploiement, principal) : ajouter Streamlit au `docker-compose.yml`, guide de lancement, recette, vidéo ;
+  * **M2** (Spark et MongoDB, principal) : charger le modèle A dans Spark et alimenter `positions_current` et
+    `alerts`, que le mode Direct lira (M3 en support) ;
+  * **M1** (Airflow, principal) : planifier `python ml/train.py` dans un DAG.
