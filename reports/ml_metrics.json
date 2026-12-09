@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-09T19:46:31+00:00",
+  "generated_utc": "2026-12-09T22:20:04+00:00",
   "cohort": {
     "funnel": {
       "positions": 109892,
@@ -128,10 +128,10 @@
         "baseline_persistance": {
           "MAE": 184.3222707073443,
           "RMSE": 324.38204276241504,
-          "R2": -0.0002504616149163752
+          "R2": -0.00025046161491615315
         },
         "baseline_physique_vz_x_dt": {
-          "MAE": 43.15437002133207,
+          "MAE": 43.15437002133206,
           "RMSE": 98.62165848607609,
           "R2": 0.9075430090707434
         },
@@ -142,7 +142,7 @@
         },
         "rf_B": {
           "MAE": 37.09381652532904,
-          "RMSE": 78.91869147225654,
+          "RMSE": 78.91869147225655,
           "R2": 0.9407954747233064
         },
         "importances_rf_B": {
@@ -165,19 +165,19 @@
       },
       "speed_next_delta_mps": {
         "baseline_persistance": {
-          "MAE": 3.129241979521214,
+          "MAE": 3.1292419795212134,
           "RMSE": 5.939076322937299,
-          "R2": -0.002758890999556618
+          "R2": -0.002758890999556396
         },
         "rf_A": {
-          "MAE": 1.9800127751115058,
+          "MAE": 1.9800127751115055,
           "RMSE": 3.584383859886823,
-          "R2": 0.6347520940856426
+          "R2": 0.6347520940856425
         },
         "rf_B": {
           "MAE": 1.9785049457014774,
-          "RMSE": 3.585426835840858,
-          "R2": 0.6345395051324212
+          "RMSE": 3.5854268358408583,
+          "R2": 0.6345395051324211
         },
         "importances_rf_B": {
           "climb_rate_obs_mps": 0.3916879100667673,
@@ -210,7 +210,7 @@
   "model_card": {
     "version": "isoforest-v1",
     "rules_version": "rules-v1",
-    "created_utc": "2026-12-09T19:46:31+00:00",
+    "created_utc": "2026-12-09T22:20:04+00:00",
     "recommended_for_alerts": "A",
     "train_period": [
       "2021-04",
@@ -226,10 +226,17 @@
       "random_state": 42
     },
     "preprocessing": "aucun (Isolation Forest est insensible a l'echelle)",
+    "environment": {
+      "python": "3.11.18",
+      "scikit-learn": "1.9.1",
+      "numpy": "1.26.4",
+      "pandas": "2.2.3",
+      "note": "charger le .joblib avec la meme version de scikit-learn"
+    },
     "models": {
       "A": {
         "file": "ml/models/isoforest_A.joblib",
-        "sha256": "baefde9320f70a77581d80cb8220ea49a1065f0ff5df01e3b15d01d4b4603d93",
+        "sha256": "41cb88b297a5918fd000ba6791827212152a736a811bd639dcc264193adc611f",
         "features": [
           "altitude_m",
           "velocity_mps",
@@ -242,7 +249,7 @@
       },
       "B": {
         "file": "ml/models/isoforest_B.joblib",
-        "sha256": "c21355997cc3936afae9e4ba3441fe9ddacd5b5e9e5869659a77c74f5d6cb37e",
+        "sha256": "574df3afc02ad171e84b29e3f49841d51691267e22ffc780d4d74acbd5bc6408",
         "features": [
           "altitude_m",
           "velocity_mps",

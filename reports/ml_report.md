@@ -1,6 +1,6 @@
 # Rapport d'expérience ML — AeroGuard Morocco (M3)
 
-Généré automatiquement par `python ml/train.py` le 2026-12-09T19:46:31+00:00 (UTC).
+Généré automatiquement par `python ml/train.py` le 2026-12-09T22:20:04+00:00 (UTC).
 
 ## 1. Cohortes (identiques pour les modèles A et B d'une même expérience)
 

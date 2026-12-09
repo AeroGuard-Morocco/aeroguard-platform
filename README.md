@@ -48,8 +48,10 @@ Python, Apache Kafka, Apache Spark, Delta Lake, MongoDB, Apache Airflow, Scikit-
 
 ### Analyse, ML et dashboard (Membre 3)
 
+Python 3.11, versions figées dans `requirements-m3.txt` :
+
 ```powershell
-python -m venv .venv
+py -3.11 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-m3.txt
 python ml/train.py
