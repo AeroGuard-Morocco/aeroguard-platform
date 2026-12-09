@@ -1,0 +1,340 @@
+contract: silver_weather
+contract_version: 1
+timezone: UTC
+observation_key: [source, grid_id, weather_hour]
+version_key: [weather_version_id]
+version_algorithm: "SHA-256, profil canonique weather-version-v1 documenté dans data_contracts.md"
+source_files:
+  replay: data/weather/replay.jsonl
+  weather_client: producers/weather_client.py
+fields:
+  - target: source
+    spark_type: "STRING"
+    nullable: false
+    source: {"replay":"source","weather_client":null}
+    source_unit: null
+    target_unit: null
+    description: "Fournisseur météo"
+    transformation: "Reprendre open_meteo ou le dériver de l’adaptateur identifié."
+    validation: "Valeur non vide."
+    status: "confirmé"
+  - target: grid_id
+    spark_type: "STRING"
+    nullable: false
+    source: {"replay":"grid_id","weather_client":"grid_id"}
+    source_unit: null
+    target_unit: null
+    description: "Identifiant de la cellule nominale d’un degré"
+    transformation: "Conserver le format latitude:longitude."
+    validation: "Vérifier la convention de grille par source."
+    status: "confirmé"
+  - target: weather_hour
+    spark_type: "TIMESTAMP"
+    nullable: false
+    source: {"replay":"weather_hour","weather_client":"weather_hour"}
+    source_unit: "YYYY-MM-DDTHH"
+    target_unit: "UTC"
+    description: "Heure de validité du temps météo"
+    transformation: "Parser avec UTC explicite."
+    validation: "Heure entière et format source vérifiable."
+    status: "confirmé"
+  - target: fetched_ts
+    spark_type: "TIMESTAMP"
+    nullable: true
+    source: {"replay":"fetched_ts","weather_client":"fetched_ts"}
+    source_unit: "s Unix"
+    target_unit: "UTC"
+    description: "Collecte fournisseur, maximum des collectes des modèles dans le lot historique"
+    transformation: "Convertir les secondes Unix sans substituer ingest_ts."
+    validation: "Conserver NULL si indisponible."
+    status: "confirmé"
+  - target: mode
+    spark_type: "STRING"
+    nullable: true
+    source: {"replay":"mode","weather_client":"mode"}
+    source_unit: null
+    target_unit: null
+    description: "Mode déclaré par le payload"
+    transformation: "Conserver le mode source comme contexte."
+    validation: "Vocabulaire selon le producteur."
+    status: "confirmé"
+  - target: processing_context
+    spark_type: "STRING"
+    nullable: false
+    source: {"ingestion":null}
+    source_unit: null
+    target_unit: null
+    description: "Contexte d’exécution"
+    transformation: "Renseigner depuis le pipeline."
+    validation: "batch, replay ou live."
+    status: "confirmé"
+  - target: ingest_ts
+    spark_type: "TIMESTAMP"
+    nullable: false
+    source: {"ingestion":null}
+    source_unit: null
+    target_unit: "UTC"
+    description: "Instant de première ingestion"
+    transformation: "Renseigner depuis le pipeline et conserver avec la provenance."
+    validation: "Timestamp lisible et représentable."
+    status: "confirmé"
+  - target: weather_version_id
+    spark_type: "STRING"
+    nullable: false
+    source: {"derived":"projection canonique définie dans data_contracts.md"}
+    source_unit: null
+    target_unit: null
+    description: "Identifiant immuable d’une version météo"
+    transformation: "SHA-256 de la projection sérialisée de manière canonique."
+    validation: "Déterministe, 64 caractères hexadécimaux."
+    status: "confirmé"
+  - target: weather_model
+    spark_type: "STRING"
+    nullable: true
+    source: {"replay":"weather_model","weather_client":null}
+    source_unit: null
+    target_unit: null
+    description: "Libellé composite des modèles"
+    transformation: "Conserver la valeur fournisseur. NULL si le client ne l’expose pas."
+    validation: "Vérifier la cohérence avec la provenance."
+    status: "confirmé"
+  - target: surface_model
+    spark_type: "STRING"
+    nullable: true
+    source: {"replay":"surface_model","weather_client":null}
+    source_unit: null
+    target_unit: null
+    description: "Modèle des champs de surface"
+    transformation: "Conserver la valeur fournisseur. NULL si le client ne l’expose pas."
+    validation: "Vérifier la cohérence avec la provenance."
+    status: "confirmé"
+  - target: upper_model
+    spark_type: "STRING"
+    nullable: true
+    source: {"replay":"upper_model","weather_client":null}
+    source_unit: null
+    target_unit: null
+    description: "Modèle du niveau 250 hPa et de visibility"
+    transformation: "Conserver la valeur fournisseur. NULL si le client ne l’expose pas."
+    validation: "Vérifier la cohérence avec la provenance."
+    status: "confirmé"
+  - target: temperature_2m
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"temperature_2m","weather_client":"temperature_2m"}
+    source_unit: {"replay":"°C","weather_client":null}
+    target_unit: "°C"
+    description: "Température à 2 m"
+    transformation: "Reprendre la valeur historique en °C. Conserver la valeur du client météo en entrée et laisser la cible à NULL tant que son unité est inconnue."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: relative_humidity_2m
+    spark_type: "INT"
+    nullable: true
+    source: {"replay":"relative_humidity_2m","weather_client":null}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Humidité relative à 2 m"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: precipitation
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"precipitation","weather_client":null}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Précipitation horaire"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: wind_speed_10m
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"wind_speed_10m","weather_client":null}
+    source_unit: {"replay":"m/s","weather_client":null}
+    target_unit: "m/s"
+    description: "Vitesse du vent à 10 m"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "confirmé"
+  - target: wind_direction_10m
+    spark_type: "INT"
+    nullable: true
+    source: {"replay":"wind_direction_10m","weather_client":null}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Direction du vent à 10 m"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: pressure_msl
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"pressure_msl","weather_client":null}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Pression au niveau moyen de la mer"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: cloud_cover
+    spark_type: "INT"
+    nullable: true
+    source: {"replay":"cloud_cover","weather_client":null}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Couverture nuageuse"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: visibility
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"visibility","weather_client":"visibility"}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Visibilité. Niveau non précisé"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: temperature_250hPa
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"temperature_250hPa","weather_client":"temperature_250hPa"}
+    source_unit: {"replay":"°C","weather_client":null}
+    target_unit: "°C"
+    description: "Température à 250 hPa"
+    transformation: "Reprendre la valeur historique en °C. Conserver la valeur du client météo en entrée et laisser la cible à NULL tant que son unité est inconnue."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: wind_speed_250hPa
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"wind_speed_250hPa","weather_client":"wind_speed_250hPa"}
+    source_unit: {"replay":"m/s","weather_client":"m/s"}
+    target_unit: "m/s"
+    description: "Vitesse du vent à 250 hPa"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "confirmé"
+  - target: wind_direction_250hPa
+    spark_type: "INT"
+    nullable: true
+    source: {"replay":"wind_direction_250hPa","weather_client":null}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Direction du vent à 250 hPa"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: relative_humidity_250hPa
+    spark_type: "INT"
+    nullable: true
+    source: {"replay":"relative_humidity_250hPa","weather_client":null}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Humidité relative à 250 hPa"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: geopotential_height_250hPa
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"replay":"geopotential_height_250hPa","weather_client":"geopotential_height_250hPa"}
+    source_unit: {"replay":null,"weather_client":null}
+    target_unit: null
+    description: "Hauteur géopotentielle à 250 hPa"
+    transformation: "Reprendre la valeur numérique telle que fournie et conserver NULL. Aucune conversion implicite."
+    validation: "Valeur finie si présente. Domaine physique à valider avant usage DQ."
+    status: "à valider"
+  - target: measurement_units
+    spark_type: "MAP<STRING, STRING>"
+    nullable: false
+    source: {"provider":"unités explicites de la requête ou métadonnées fournisseur","replay":null,"weather_client":null}
+    source_unit: null
+    target_unit: null
+    description: "Unités des mesures par champ"
+    transformation: "Déclarer les unités confirmées par flux. Omettre une entrée si l’unité n’est pas établie."
+    validation: "Vérifier la compatibilité des unités avant de comparer des mesures."
+    status: "confirmé"
+  - target: vertical_references
+    spark_type: "MAP<STRING, STRING>"
+    nullable: false
+    source: {"provider":"niveaux explicites des variables ou métadonnées fournisseur","replay":null,"weather_client":null}
+    source_unit: null
+    target_unit: null
+    description: "Niveaux ou références verticales documentés par champ"
+    transformation: "Conserver les niveaux connus, dont 250 hPa, et omettre les références inconnues."
+    validation: "Confirmer les référentiels physiques et le niveau de visibility."
+    status: "à valider"
+  - target: input_path
+    spark_type: "STRING"
+    nullable: true
+    source: {"file":null}
+    source_unit: null
+    target_unit: null
+    description: "Chemin ou URI du fichier d’entrée"
+    transformation: "Renseigner depuis la lecture fichier. NULL si inapplicable."
+    validation: "Conserver une référence exploitable pour le rejeu."
+    status: "confirmé"
+  - target: kafka_topic
+    spark_type: "STRING"
+    nullable: true
+    source: {"kafka":"topic"}
+    source_unit: null
+    target_unit: null
+    description: "Topic du record"
+    transformation: "Copier la métadonnée Kafka."
+    validation: "Disponible pour une entrée Kafka."
+    status: "confirmé"
+  - target: kafka_partition
+    spark_type: "INT"
+    nullable: true
+    source: {"kafka":"partition"}
+    source_unit: null
+    target_unit: null
+    description: "Partition du record"
+    transformation: "Copier la métadonnée Kafka."
+    validation: "Valeur positive ou nulle."
+    status: "confirmé"
+  - target: kafka_offset
+    spark_type: "LONG"
+    nullable: true
+    source: {"kafka":"offset"}
+    source_unit: null
+    target_unit: null
+    description: "Offset dans la partition"
+    transformation: "Copier la métadonnée Kafka."
+    validation: "Valeur positive ou nulle."
+    status: "confirmé"
+  - target: kafka_timestamp
+    spark_type: "TIMESTAMP"
+    nullable: true
+    source: {"kafka":"timestamp"}
+    source_unit: null
+    target_unit: "UTC"
+    description: "Timestamp du record Kafka"
+    transformation: "Copier la métadonnée séparément de l’instant métier et de l’ingestion."
+    validation: "Ne pas utiliser comme temps de position."
+    status: "confirmé"
+  - target: kafka_timestamp_type
+    spark_type: "INT"
+    nullable: true
+    source: {"kafka":"timestampType"}
+    source_unit: null
+    target_unit: null
+    description: "Type de timestamp fourni par le connecteur Kafka"
+    transformation: "Copier le type si exposé."
+    validation: "Interpréter selon le connecteur."
+    status: "confirmé"
+  - target: kafka_key
+    spark_type: "BINARY"
+    nullable: true
+    source: {"kafka":"key"}
+    source_unit: null
+    target_unit: null
+    description: "Clé originale du record"
+    transformation: "Conserver les octets. Clé aviation actuelle encodée depuis icao24."
+    validation: "Égalité avec icao24 après décodage à confirmer par flux."
+    status: "confirmé"

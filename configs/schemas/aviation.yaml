@@ -1,0 +1,403 @@
+contract: silver_aviation
+contract_version: 1
+timezone: UTC
+business_key: [source, event_id]
+source_files:
+  history: data/raw/history_normalized.jsonl
+  enriched: data/processed/history_enriched.jsonl
+  live_producer: producers/flight_producer.py
+weather_measures:
+  contract: weather.yaml
+  source: "Champs homonymes du JSONL enrichi ou de Silver Weather"
+  nullable: true
+fields:
+  - target: source
+    spark_type: "STRING"
+    nullable: false
+    source: {"history":"source","live":null}
+    source_unit: null
+    target_unit: null
+    description: "Fournisseur de la position"
+    transformation: "Reprendre adsbexchange. Déduire opensky de l’adaptateur Live identifié."
+    validation: "Valeur non vide et provenance traçable."
+    status: "confirmé"
+  - target: event_id
+    spark_type: "STRING"
+    nullable: false
+    source: {"history":"event_id","live":"event_id"}
+    source_unit: null
+    target_unit: null
+    description: "Identifiant émis par la source"
+    transformation: "Conserver le SHA-256 fourni, sans recalcul après normalisation."
+    validation: "64 caractères hexadécimaux pour les deux sources."
+    status: "confirmé"
+  - target: mode
+    spark_type: "STRING"
+    nullable: false
+    source: {"history":"mode","live":"mode"}
+    source_unit: null
+    target_unit: null
+    description: "Mode déclaré par le payload"
+    transformation: "Reprendre replay ou live. Le mode historique reste replay même en ingestion batch."
+    validation: "Vérifier les valeurs connues par source."
+    status: "confirmé"
+  - target: processing_context
+    spark_type: "STRING"
+    nullable: false
+    source: {"ingestion":null}
+    source_unit: null
+    target_unit: null
+    description: "Contexte d’exécution distinct de l’identité et du mode déclaré"
+    transformation: "Renseigner batch, replay ou live depuis le pipeline."
+    validation: "Valeur dans le vocabulaire configuré."
+    status: "confirmé"
+  - target: icao24
+    spark_type: "STRING"
+    nullable: false
+    source: {"history":"icao24","live":"icao24"}
+    source_unit: null
+    target_unit: null
+    description: "Adresse ICAO sur six caractères"
+    transformation: "Appliquer trim et minuscules, conserver les zéros initiaux."
+    validation: "Six caractères hexadécimaux."
+    status: "confirmé"
+  - target: callsign
+    spark_type: "STRING"
+    nullable: true
+    source: {"history":"callsign","live":"callsign"}
+    source_unit: null
+    target_unit: null
+    description: "Indicatif de vol"
+    transformation: "Appliquer trim et convertir la chaîne vide en NULL."
+    validation: "Valeur vide normalisée en NULL."
+    status: "confirmé"
+  - target: event_ts
+    spark_type: "TIMESTAMP"
+    nullable: false
+    source: {"history":"event_ts","live":"event_ts"}
+    source_unit: "s Unix"
+    target_unit: "UTC"
+    description: "Temps métier émis avec l’identifiant"
+    transformation: "Convertir les secondes Unix en timestamp."
+    validation: "Timestamp lisible et représentable."
+    status: "confirmé"
+  - target: position_ts
+    spark_type: "TIMESTAMP"
+    nullable: false
+    source: {"history":"event_ts","live":"event_ts (OpenSky s[3])"}
+    source_unit: "s Unix"
+    target_unit: "UTC"
+    description: "Temps de la position, identique au temps métier pour les sources actuelles"
+    transformation: "Convertir event_ts. Le brut historique a déjà tronqué la position à la seconde."
+    validation: "Vérifier la cohérence avec event_ts selon la source."
+    status: "confirmé"
+  - target: snapshot_ts
+    spark_type: "TIMESTAMP"
+    nullable: true
+    source: {"history":"snapshot_ts","live":null}
+    source_unit: "s Unix fractionnaires"
+    target_unit: "UTC"
+    description: "Temps du snapshot fournisseur"
+    transformation: "Convertir en préservant la fraction jusqu’à la précision Spark. NULL en Live actuel."
+    validation: "Cohérence temporelle avec la position à confirmer."
+    status: "confirmé"
+  - target: last_contact
+    spark_type: "TIMESTAMP"
+    nullable: true
+    source: {"history":null,"live":null}
+    source_unit: null
+    target_unit: "UTC"
+    description: "Temps du dernier contact, absent des payloads actuels"
+    transformation: "Laisser NULL. Aucun remplacement par event_ts ou le timestamp Kafka."
+    validation: "Valider la sémantique si un producteur expose ce champ."
+    status: "à valider"
+  - target: ingest_ts
+    spark_type: "TIMESTAMP"
+    nullable: false
+    source: {"ingestion":null}
+    source_unit: null
+    target_unit: "UTC"
+    description: "Instant de première ingestion conservé avec la provenance"
+    transformation: "Renseigner depuis le pipeline d’ingestion."
+    validation: "Timestamp lisible et représentable."
+    status: "confirmé"
+  - target: position_age_s
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"history":"position_age_s","live":null}
+    source_unit: "s"
+    target_unit: "s"
+    description: "Âge de la position au snapshot"
+    transformation: "Reprendre l’historique. NULL pour le Live actuel."
+    validation: "Valeur finie et positive ou nulle. 60 s est un filtre historique."
+    status: "confirmé"
+  - target: latitude
+    spark_type: "DOUBLE"
+    nullable: false
+    source: {"history":"latitude","live":"latitude"}
+    source_unit: {"history":"degrés décimaux","live":null}
+    target_unit: "degrés décimaux"
+    description: "Latitude de la position"
+    transformation: "Reprendre les coordonnées décimales documentées par l’emprise. Confirmer la convention du flux Live."
+    validation: "Valeur finie dans [-90, 90]."
+    status: "à valider"
+  - target: longitude
+    spark_type: "DOUBLE"
+    nullable: false
+    source: {"history":"longitude","live":"longitude"}
+    source_unit: {"history":"degrés décimaux","live":null}
+    target_unit: "degrés décimaux"
+    description: "Longitude de la position"
+    transformation: "Reprendre les coordonnées décimales documentées par l’emprise. Confirmer la convention du flux Live."
+    validation: "Valeur finie dans [-180, 180]."
+    status: "à valider"
+  - target: baro_altitude_m
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"history":"altitude_m","live":"altitude_m"}
+    source_unit: {"history":"m","live":null}
+    target_unit: "m"
+    description: "Altitude barométrique"
+    transformation: "Reprendre l’historique déjà normalisé. Préserver la valeur Live en entrée et ne renseigner le champ canonique qu’après confirmation de son unité."
+    validation: "Valeur finie si disponible. Référence et plages métier à confirmer."
+    status: "à valider"
+  - target: geo_altitude_m
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"history":"geo_altitude_m","live":"geo_altitude_m"}
+    source_unit: {"history":"m","live":null}
+    target_unit: "m"
+    description: "Altitude géométrique"
+    transformation: "Reprendre l’historique déjà normalisé. Préserver la valeur Live en entrée et ne renseigner le champ canonique qu’après confirmation de son unité."
+    validation: "Valeur finie si disponible. Référence à confirmer."
+    status: "à valider"
+  - target: ground_speed_mps
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"history":"velocity_mps","live":"velocity_mps"}
+    source_unit: {"history":"m/s","live":null}
+    target_unit: "m/s"
+    description: "Vitesse sol"
+    transformation: "Reprendre l’historique déjà normalisé. Préserver la valeur Live en entrée et ne renseigner le champ canonique qu’après confirmation de son unité."
+    validation: "Valeur finie et positive ou nulle si confirmée."
+    status: "à valider"
+  - target: vertical_rate_mps
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"history":"vertical_rate_mps","live":"vertical_rate_mps"}
+    source_unit: {"history":"m/s","live":null}
+    target_unit: "m/s"
+    description: "Vitesse verticale, barométrique dans l’historique"
+    transformation: "Reprendre l’historique déjà normalisé. Préserver la valeur Live en entrée et ne renseigner le champ canonique qu’après confirmation de son unité."
+    validation: "Valeur finie. Convention de signe et nature OpenSky à confirmer."
+    status: "à valider"
+  - target: track_deg
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"history":"heading_deg","live":"heading_deg"}
+    source_unit: {"history":"degrés (champ Readsb track)","live":null}
+    target_unit: "degrés"
+    description: "Route, issue de track dans l’historique"
+    transformation: "Reprendre l’historique déjà normalisé. Préserver la valeur Live en entrée et ne renseigner le champ canonique qu’après confirmation de son unité."
+    validation: "Domaine angulaire et convention OpenSky à confirmer."
+    status: "à valider"
+  - target: on_ground
+    spark_type: "BOOLEAN"
+    nullable: true
+    source: {"history":"on_ground","live":"on_ground"}
+    source_unit: null
+    target_unit: null
+    description: "Indicateur sol selon la source"
+    transformation: "Conserver le booléen ou NULL sans inférer depuis une altitude."
+    validation: "Valeur booléenne si présente."
+    status: "confirmé"
+  - target: grid_id
+    spark_type: "STRING"
+    nullable: true
+    source: {"enriched":"grid_id","derived":["latitude","longitude"]}
+    source_unit: "degrés décimaux"
+    target_unit: null
+    description: "Cellule de jointure météo"
+    transformation: "Calculer floor(latitude):floor(longitude) si coordonnées exploitables."
+    validation: "Vérifier la cohérence avec la grille météo."
+    status: "confirmé"
+  - target: weather_hour
+    spark_type: "TIMESTAMP"
+    nullable: true
+    source: {"enriched":"weather_hour","derived":"position_ts"}
+    source_unit: "YYYY-MM-DDTHH"
+    target_unit: "UTC"
+    description: "Heure de jointure météo"
+    transformation: "Parser l’heure ou tronquer position_ts à l’heure UTC."
+    validation: "Vérifier la cohérence avec la cellule-heure."
+    status: "confirmé"
+  - target: weather_version_id
+    spark_type: "STRING"
+    nullable: true
+    source: {"weather":"weather_version_id","enriched":null}
+    source_unit: null
+    target_unit: null
+    description: "Version météo utilisée pour enrichir une observation"
+    transformation: "Renseigner si la version est identifiable. Le fichier enrichi ne fournit pas cet identifiant."
+    validation: "Référence vers une version météo existante si renseignée."
+    status: "confirmé"
+  - target: weather_fetched_ts
+    spark_type: "TIMESTAMP"
+    nullable: true
+    source: {"enriched":"weather_fetched_ts","weather":"fetched_ts"}
+    source_unit: "s Unix"
+    target_unit: "UTC"
+    description: "Instant documenté de collecte météo"
+    transformation: "Convertir les secondes Unix."
+    validation: "Conserver NULL si la collecte n’est pas connue."
+    status: "confirmé"
+  - target: weather_model
+    spark_type: "STRING"
+    nullable: true
+    source: {"enriched":"weather_model","weather":"weather_model"}
+    source_unit: null
+    target_unit: null
+    description: "Libellé du ou des modèles météo"
+    transformation: "Reprendre la provenance météo disponible."
+    validation: "Cohérence avec la version si elle est identifiable."
+    status: "confirmé"
+  - target: weather_surface_match
+    spark_type: "BOOLEAN"
+    nullable: true
+    source: {"enriched":"weather_surface_match"}
+    source_unit: null
+    target_unit: null
+    description: "Disponibilité de la température à 2 m selon l’enrichissement historique"
+    transformation: "Reprendre le booléen. NULL si jointure non exécutée."
+    validation: "Un false ou NULL ne rend pas la position invalide."
+    status: "confirmé"
+  - target: weather_upper_match
+    spark_type: "BOOLEAN"
+    nullable: true
+    source: {"enriched":"weather_upper_match"}
+    source_unit: null
+    target_unit: null
+    description: "Correspondance au niveau 250 hPa selon l’enrichissement historique"
+    transformation: "Reprendre le booléen. NULL si jointure non exécutée."
+    validation: "Valider la tolérance du lot et les références verticales avant recalcul."
+    status: "à valider"
+  - target: weather_altitude_gap_m
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"enriched":"weather_altitude_gap_m"}
+    source_unit: "m selon le calcul historique"
+    target_unit: "m"
+    description: "Écart historique entre altitude géométrique et hauteur géopotentielle"
+    transformation: "Conserver le résultat historique avec sa provenance."
+    validation: "Vérifier les références verticales avant usage physique."
+    status: "à valider"
+  - target: wind_at_altitude
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"enriched":"wind_at_altitude"}
+    source_unit: "m/s"
+    target_unit: "m/s"
+    description: "Vitesse du vent retenue au niveau 250 hPa par la jointure historique"
+    transformation: "Conserver la valeur historique ou NULL."
+    validation: "Vérifier la présence de weather_upper_match si une valeur existe."
+    status: "confirmé"
+  - target: temperature_at_altitude
+    spark_type: "DOUBLE"
+    nullable: true
+    source: {"enriched":"temperature_at_altitude"}
+    source_unit: "°C"
+    target_unit: "°C"
+    description: "Température retenue au niveau 250 hPa par la jointure historique"
+    transformation: "Conserver la valeur historique ou NULL."
+    validation: "Vérifier la présence de weather_upper_match si une valeur existe."
+    status: "confirmé"
+  - target: wind_direction_at_altitude
+    spark_type: "INT"
+    nullable: true
+    source: {"enriched":"wind_direction_at_altitude"}
+    source_unit: null
+    target_unit: null
+    description: "Direction du vent retenue au niveau 250 hPa par la jointure historique"
+    transformation: "Conserver la valeur historique ou NULL."
+    validation: "Vérifier la présence de weather_upper_match si une valeur existe."
+    status: "à valider"
+  - target: humidity_at_altitude
+    spark_type: "INT"
+    nullable: true
+    source: {"enriched":"humidity_at_altitude"}
+    source_unit: null
+    target_unit: null
+    description: "Humidité relative retenue au niveau 250 hPa par la jointure historique"
+    transformation: "Conserver la valeur historique ou NULL."
+    validation: "Vérifier la présence de weather_upper_match si une valeur existe."
+    status: "à valider"
+  - target: input_path
+    spark_type: "STRING"
+    nullable: true
+    source: {"file":null}
+    source_unit: null
+    target_unit: null
+    description: "Chemin ou URI du fichier d’entrée"
+    transformation: "Renseigner depuis la lecture fichier. NULL si inapplicable."
+    validation: "Conserver une référence exploitable pour le rejeu."
+    status: "confirmé"
+  - target: kafka_topic
+    spark_type: "STRING"
+    nullable: true
+    source: {"kafka":"topic"}
+    source_unit: null
+    target_unit: null
+    description: "Topic du record"
+    transformation: "Copier la métadonnée Kafka."
+    validation: "Disponible pour une entrée Kafka."
+    status: "confirmé"
+  - target: kafka_partition
+    spark_type: "INT"
+    nullable: true
+    source: {"kafka":"partition"}
+    source_unit: null
+    target_unit: null
+    description: "Partition du record"
+    transformation: "Copier la métadonnée Kafka."
+    validation: "Valeur positive ou nulle."
+    status: "confirmé"
+  - target: kafka_offset
+    spark_type: "LONG"
+    nullable: true
+    source: {"kafka":"offset"}
+    source_unit: null
+    target_unit: null
+    description: "Offset dans la partition"
+    transformation: "Copier la métadonnée Kafka."
+    validation: "Valeur positive ou nulle."
+    status: "confirmé"
+  - target: kafka_timestamp
+    spark_type: "TIMESTAMP"
+    nullable: true
+    source: {"kafka":"timestamp"}
+    source_unit: null
+    target_unit: "UTC"
+    description: "Timestamp du record Kafka"
+    transformation: "Copier la métadonnée séparément de l’instant métier et de l’ingestion."
+    validation: "Ne pas utiliser comme temps de position."
+    status: "confirmé"
+  - target: kafka_timestamp_type
+    spark_type: "INT"
+    nullable: true
+    source: {"kafka":"timestampType"}
+    source_unit: null
+    target_unit: null
+    description: "Type de timestamp fourni par le connecteur Kafka"
+    transformation: "Copier le type si exposé."
+    validation: "Interpréter selon le connecteur."
+    status: "confirmé"
+  - target: kafka_key
+    spark_type: "BINARY"
+    nullable: true
+    source: {"kafka":"key"}
+    source_unit: null
+    target_unit: null
+    description: "Clé originale du record"
+    transformation: "Conserver les octets. Clé aviation actuelle encodée depuis icao24."
+    validation: "Égalité avec icao24 après décodage à confirmer par flux."
+    status: "confirmé"
