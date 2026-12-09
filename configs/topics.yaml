@@ -1,0 +1,23 @@
+# Inventaire et propositions. Ce fichier ne configure ni ne crée de topic.
+topics:
+  - name: aviation.flights.raw
+    status: confirmé
+    evidence: producers/flight_producer.py
+    observed_context: live
+    key: icao24
+    value: "Objet JSON plat OpenSky, une position par message"
+  - name: aviation.flights.live
+    status: à valider
+    proposed_context: live
+    proposed_key: icao24
+    proposed_value: "Observation aviation Live"
+  - name: aviation.flights.replay
+    status: à valider
+    proposed_context: replay
+    proposed_key: icao24
+    proposed_value: "Observation aviation historique avec provenance conservée"
+  - name: weather.hourly.raw
+    status: à valider
+    proposed_contexts: [live, replay]
+    proposed_key: grid_id
+    proposed_value: "Observation météo horaire par cellule, avec provenance et version"

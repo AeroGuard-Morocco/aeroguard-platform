@@ -1,0 +1,17 @@
+# Les chemins relatifs s'interprètent depuis la racine de travail du projet.
+bronze:
+  batch_size: 1000
+  aviation:
+    input_path: data/raw/history_normalized.jsonl
+    output_path: data/lakehouse/bronze/aviation
+    source: adsbexchange
+    mode: replay
+    source_namespace: aviation.adsbexchange.history
+    partition_by: []
+  weather:
+    input_path: data/weather/replay.jsonl
+    output_path: data/lakehouse/bronze/weather
+    source: open_meteo
+    mode: replay
+    source_namespace: weather.open_meteo.history
+    partition_by: []
