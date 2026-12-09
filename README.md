@@ -46,6 +46,19 @@ Python, Apache Kafka, Apache Spark, Delta Lake, MongoDB, Apache Airflow, Scikit-
 - [ ] J5 — Airflow et qualité
 - [ ] J6 — Intégration et déploiement
 
+### Analyse, ML et dashboard (Membre 3)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-m3.txt
+python ml/train.py
+streamlit run dashboard/app.py
+```
+
+Exploration : `notebooks/01_exploration.ipynb` · Rapport d'expérience : `reports/ml_report.md` ·
+Documentation complète (choix des modèles, résultats, livraison à M2) : [ml/README.md](ml/README.md).
+
 ### Sources de données
 
 - OpenSky Network

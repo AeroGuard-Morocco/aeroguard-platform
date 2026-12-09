@@ -1,0 +1,266 @@
+{
+  "generated_utc": "2026-12-09T19:46:31+00:00",
+  "cohort": {
+    "funnel": {
+      "positions": 109892,
+      "en_vol": 107133,
+      "en_vol_cinematique_complete": 97941,
+      "cohorte_meteo_complete (Random Forest)": 75906,
+      "phase en route >= 7000 m (Isolation Forest)": 57033
+    },
+    "par_split": {
+      "train": 21960,
+      "validation": 10354,
+      "test": 24719
+    },
+    "par_split_rf": {
+      "train": 29390,
+      "validation": 14266,
+      "test": 32250
+    },
+    "periode": {
+      "train": [
+        "2021-04",
+        "2023-12"
+      ],
+      "validation": [
+        "2024-01",
+        "2024-12"
+      ],
+      "test": [
+        "2025-01",
+        "2026-11"
+      ]
+    }
+  },
+  "isolation_forest": {
+    "A": {
+      "features": [
+        "altitude_m",
+        "velocity_mps",
+        "abs_vertical_rate_mps",
+        "abs_climb_rate_obs_mps",
+        "abs_accel_mps2",
+        "abs_turn_rate_dps"
+      ],
+      "threshold": 0.6007631373394436,
+      "flag_rate": {
+        "train": 0.010018214936247723,
+        "validation": 0.010044427274483292,
+        "test": 0.009709130628261661
+      },
+      "test_monthly_flag_rate_mean": 0.00974771141352346,
+      "test_monthly_flag_rate_std": 0.00494278320279976,
+      "synthetic_detection": {
+        "chute de vitesse de 30 % en 60 s": 1.0,
+        "mont\u00e9e/descente de 15 m/s en croisi\u00e8re": 0.14,
+        "virage de 2\u00b0/s en croisi\u00e8re": 1.0,
+        "virage de 4\u00b0/s en croisi\u00e8re": 1.0
+      },
+      "synthetic_detection_mean": 0.785
+    },
+    "B": {
+      "features": [
+        "altitude_m",
+        "velocity_mps",
+        "abs_vertical_rate_mps",
+        "abs_climb_rate_obs_mps",
+        "abs_accel_mps2",
+        "abs_turn_rate_dps",
+        "temperature_2m",
+        "wind_speed_10m",
+        "pressure_msl",
+        "cloud_cover",
+        "precipitation",
+        "temperature_250hPa",
+        "wind_speed_250hPa",
+        "relative_humidity_250hPa"
+      ],
+      "threshold": 0.5650233254216466,
+      "flag_rate": {
+        "train": 0.010154826958105647,
+        "validation": 0.010044427274483292,
+        "test": 0.007200938549294066
+      },
+      "test_monthly_flag_rate_mean": 0.006941909177781905,
+      "test_monthly_flag_rate_std": 0.006350336142318258,
+      "synthetic_detection": {
+        "chute de vitesse de 30 % en 60 s": 0.51,
+        "mont\u00e9e/descente de 15 m/s en croisi\u00e8re": 0.08,
+        "virage de 2\u00b0/s en croisi\u00e8re": 0.43,
+        "virage de 4\u00b0/s en croisi\u00e8re": 0.4
+      },
+      "synthetic_detection_mean": 0.355
+    }
+  },
+  "overlap_test": {
+    "jaccard": 0.4217687074829932,
+    "both": 124,
+    "only_A": 116,
+    "only_B": 54,
+    "only_B_weather_median": {
+      "temperature_2m": 16.2,
+      "wind_speed_10m": 1.885,
+      "pressure_msl": 1018.55,
+      "cloud_cover": 10.0,
+      "precipitation": 0.0,
+      "temperature_250hPa": -52.0,
+      "wind_speed_250hPa": 24.98,
+      "relative_humidity_250hPa": 20.0
+    },
+    "test_weather_median": {
+      "temperature_2m": 20.3,
+      "wind_speed_10m": 3.22,
+      "pressure_msl": 1018.2,
+      "cloud_cover": 21.0,
+      "precipitation": 0.0,
+      "temperature_250hPa": -49.0,
+      "wind_speed_250hPa": 22.36,
+      "relative_humidity_250hPa": 44.0
+    }
+  },
+  "random_forest": {
+    "rows_train": 27294,
+    "rows_test": 29533,
+    "excluded_altitude_glitches": 5,
+    "targets": {
+      "altitude_next_delta_m": {
+        "baseline_persistance": {
+          "MAE": 184.3222707073443,
+          "RMSE": 324.38204276241504,
+          "R2": -0.0002504616149163752
+        },
+        "baseline_physique_vz_x_dt": {
+          "MAE": 43.15437002133207,
+          "RMSE": 98.62165848607609,
+          "R2": 0.9075430090707434
+        },
+        "rf_A": {
+          "MAE": 36.626420743111034,
+          "RMSE": 78.83843939207259,
+          "R2": 0.9409158231588871
+        },
+        "rf_B": {
+          "MAE": 37.09381652532904,
+          "RMSE": 78.91869147225654,
+          "R2": 0.9407954747233064
+        },
+        "importances_rf_B": {
+          "vertical_rate_mps": 0.9198295074331906,
+          "climb_rate_obs_mps": 0.03238980435588278,
+          "altitude_m": 0.016588340876283147,
+          "accel_mps2": 0.011941346547468807,
+          "velocity_mps": 0.004779848130249936,
+          "turn_rate_dps": 0.0024332212492826776,
+          "wind_speed_10m": 0.0017189935079809865,
+          "horizon_s": 0.0016708977971427203,
+          "wind_speed_250hPa": 0.0015790266714894349,
+          "temperature_2m": 0.0015577789498152019,
+          "pressure_msl": 0.0014852320375921418,
+          "relative_humidity_250hPa": 0.0013608180914685202,
+          "temperature_250hPa": 0.0013089778644223412,
+          "cloud_cover": 0.0012711955024621508,
+          "precipitation": 8.501098526879918e-05
+        }
+      },
+      "speed_next_delta_mps": {
+        "baseline_persistance": {
+          "MAE": 3.129241979521214,
+          "RMSE": 5.939076322937299,
+          "R2": -0.002758890999556618
+        },
+        "rf_A": {
+          "MAE": 1.9800127751115058,
+          "RMSE": 3.584383859886823,
+          "R2": 0.6347520940856426
+        },
+        "rf_B": {
+          "MAE": 1.9785049457014774,
+          "RMSE": 3.585426835840858,
+          "R2": 0.6345395051324212
+        },
+        "importances_rf_B": {
+          "climb_rate_obs_mps": 0.3916879100667673,
+          "altitude_m": 0.29840503323217216,
+          "velocity_mps": 0.09288300675715376,
+          "accel_mps2": 0.07997443670761283,
+          "vertical_rate_mps": 0.04031833481488022,
+          "turn_rate_dps": 0.01912180718435089,
+          "wind_speed_250hPa": 0.012578056808556086,
+          "wind_speed_10m": 0.011803004613670436,
+          "pressure_msl": 0.011193085691154413,
+          "temperature_2m": 0.01070400024971925,
+          "relative_humidity_250hPa": 0.009295962996352448,
+          "cloud_cover": 0.008177176623857245,
+          "temperature_250hPa": 0.007497668963426219,
+          "horizon_s": 0.005293311120806628,
+          "precipitation": 0.0010672041695202607
+        }
+      }
+    }
+  },
+  "rules_counts": {
+    "R1_sol_incoherent": 159,
+    "R2_taux_vertical_extreme": 318,
+    "R3_saut_altitude": 271,
+    "R4_vitesse_hors_enveloppe": 5,
+    "R5_virage_brusque": 8,
+    "R6_position_ancienne": 1825
+  },
+  "model_card": {
+    "version": "isoforest-v1",
+    "rules_version": "rules-v1",
+    "created_utc": "2026-12-09T19:46:31+00:00",
+    "recommended_for_alerts": "A",
+    "train_period": [
+      "2021-04",
+      "2023-12"
+    ],
+    "threshold_rule": "quantile 0.99 des scores de validation",
+    "score": "-score_samples ; plus haut = plus atypique ; ce n'est pas une probabilite",
+    "scope": "positions en vol, altitude_m >= 7000",
+    "missing_values": "position non scoree si une caracteristique manque (pas d'imputation)",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_samples": 2048,
+      "random_state": 42
+    },
+    "preprocessing": "aucun (Isolation Forest est insensible a l'echelle)",
+    "models": {
+      "A": {
+        "file": "ml/models/isoforest_A.joblib",
+        "sha256": "baefde9320f70a77581d80cb8220ea49a1065f0ff5df01e3b15d01d4b4603d93",
+        "features": [
+          "altitude_m",
+          "velocity_mps",
+          "abs_vertical_rate_mps",
+          "abs_climb_rate_obs_mps",
+          "abs_accel_mps2",
+          "abs_turn_rate_dps"
+        ],
+        "threshold": 0.6007631373394436
+      },
+      "B": {
+        "file": "ml/models/isoforest_B.joblib",
+        "sha256": "c21355997cc3936afae9e4ba3441fe9ddacd5b5e9e5869659a77c74f5d6cb37e",
+        "features": [
+          "altitude_m",
+          "velocity_mps",
+          "abs_vertical_rate_mps",
+          "abs_climb_rate_obs_mps",
+          "abs_accel_mps2",
+          "abs_turn_rate_dps",
+          "temperature_2m",
+          "wind_speed_10m",
+          "pressure_msl",
+          "cloud_cover",
+          "precipitation",
+          "temperature_250hPa",
+          "wind_speed_250hPa",
+          "relative_humidity_250hPa"
+        ],
+        "threshold": 0.5650233254216466
+      }
+    }
+  }
+}
