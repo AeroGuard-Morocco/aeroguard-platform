@@ -1,0 +1,8 @@
+# Seuils statistiques du rejeu historique, en m/s.
+version: history-p995-v1
+calibration_end_utc: "2025-01-01T00:00:00Z"
+quantile: 0.995
+thresholds:
+  ground_speed_mps: 273.8385412
+  vertical_rate_mps: 18.6944
+  wind_at_altitude: 50.68

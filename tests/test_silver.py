@@ -92,3 +92,92 @@ def test_enrichment_versions_and_boundaries(spark):
     assert rows[4].weather_version_id is None and rows[5].weather_altitude_gap_m is None
     with pytest.raises(ValueError, match="Tolérance"):
         enrich(aviation, weather, "open_meteo", -1)
+
+
+def kafka_records(spark, topic, messages):
+    from streaming.bronze import project
+
+    return project(spark.createDataFrame(
+        [(topic, 0, offset, datetime(2020, 1, 1, tzinfo=timezone.utc), 0, key, None, value)
+         for offset, key, value in messages],
+        """topic STRING, partition INT, offset LONG, timestamp TIMESTAMP,
+           timestampType INT, key BINARY, headers ARRAY<STRUCT<key:STRING,value:BINARY>>,
+           value BINARY""",
+    ))
+
+
+def test_replay_merge_and_quarantine(spark, tmp_path):
+    import yaml
+    from streaming.silver import CONFIG, process
+
+    config = yaml.safe_load((CONFIG / "lakehouse.yaml").read_text())
+    config["streaming"].update(silver_root=str(tmp_path / "silver"),
+                               quarantine_root=str(tmp_path / "bad"))
+    flight = json.dumps(dict(source="adsbexchange", mode="replay", event_id="a" * 64,
+                             icao24="00abcd", event_ts=100, latitude=34, longitude=-6)).encode()
+    topic = "test.j3.aviation.flights.replay"
+    key = b"00abcd"
+    first = kafka_records(spark, topic, [(1, key, flight), (2, key, flight),
+                                        (3, b"wrong", flight), (4, key, None), (5, key, b"\xff")])
+    process(first, "test", config)
+    process(kafka_records(spark, topic, [(6, key, flight), (4, key, None)]), "test", config)
+    row, = spark.read.format("delta").load(str(tmp_path / "silver/test/aviation")).collect()
+    assert row.kafka_offset == 1 and row.kafka_key == key and row.processing_context == "replay"
+    bad = spark.read.format("delta").load(str(tmp_path / "bad/test/aviation")).collect()
+    assert len(bad) == 3
+    assert any("kafka_key:mismatch" in r.dq_errors for r in bad)
+    assert sum("raw_payload:invalid_json_object" in r.dq_errors for r in bad) == 2
+
+
+def test_replay_rejects_forged_weather_version(spark):
+    from pyspark.sql import functions as F
+
+    obs = dict(source="open_meteo", mode="replay", grid_id="34:-7",
+               weather_hour="2017-01-01T00", weather_version_id="0" * 64)
+    data = kafka_records(spark, "test.j3.weather.hourly.raw",
+                         [(1, b"34:-7", json.dumps(obs).encode())])
+    data = data.withColumns({"source": F.lit("open_meteo"), "mode": F.lit("replay")})
+    row = annotate(data, "weather", replay=True).first()
+    assert not row.dq_passed and "weather_version_id:mismatch" in row.dq_errors
+
+
+def test_stream_late_weather_and_older_revision(spark, tmp_path):
+    import yaml
+    from streaming.enrich import CONFIG, start
+
+    config = yaml.safe_load((CONFIG / "lakehouse.yaml").read_text())
+    config["streaming"].update(silver_root=str(tmp_path / "silver"),
+                               enrichment_checkpoint_root=str(tmp_path / "cp"))
+    root = tmp_path / "silver/test"
+    flight = dict(source="adsbexchange", mode="replay", event_id="b" * 64,
+                  icao24="abcd00", event_ts=100, latitude=34, longitude=-6.1,
+                  geo_altitude_m=11000, on_ground=False)
+    aviation = unique_valid(annotate(bronze(spark, "adsbexchange", [flight]),
+                                     "aviation"), "aviation")
+    aviation.write.format("delta").save(str(root / "aviation"))
+
+    def weather(fetched, temperature):
+        obs = dict(source="open_meteo", mode="replay", grid_id="34:-7",
+                   weather_hour="1970-01-01T00", fetched_ts=fetched, temperature_2m=temperature,
+                   wind_speed_250hPa=30, temperature_250hPa=-50, geopotential_height_250hPa=10800)
+        return unique_valid(annotate(bronze(spark, "open_meteo", [obs]), "weather"), "weather")
+
+    def run():
+        start(spark, "test", config, available_now=True).awaitTermination()
+        row, = spark.read.format("delta").load(str(root / "aviation_enriched")).collect()
+        assert row.event_id == flight["event_id"]
+        return row
+
+    path = str(root / "weather")
+    latest = weather(500, 20)
+    latest.limit(0).write.format("delta").save(path)
+    missing = run()
+    assert missing.weather_version_id is None and not missing.weather_upper_match
+    latest.write.format("delta").mode("append").save(path)
+    matched = run()
+    assert matched.temperature_2m == 20 and matched.weather_upper_match
+    weather(400, 25).write.format("delta").mode("append").save(path)
+    assert run().weather_version_id == matched.weather_version_id
+    weather(600, 23).write.format("delta").mode("append").save(path)
+    corrected = run()
+    assert corrected.temperature_2m == 23 and corrected.weather_version_id != matched.weather_version_id

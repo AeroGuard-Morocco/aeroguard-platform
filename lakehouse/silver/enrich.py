@@ -25,6 +25,13 @@ OUTPUTS = [
 KIND = "silver-aviation-enriched-v1"
 
 
+def with_weather_keys(aviation: DataFrame) -> DataFrame:
+    return aviation.withColumns({
+        "grid_id": F.concat_ws(":", F.floor("latitude"), F.floor("longitude")),
+        "weather_hour": F.date_trunc("hour", "event_ts"),
+    })
+
+
 def enrich(aviation: DataFrame, weather: DataFrame, source: str, tolerance: float) -> DataFrame:
     if not math.isfinite(tolerance) or tolerance < 0:
         raise ValueError("Tolérance verticale invalide")
@@ -38,10 +45,7 @@ def enrich(aviation: DataFrame, weather: DataFrame, source: str, tolerance: floa
               .withColumn("_rank", F.row_number().over(order)).filter("_rank = 1")
               .select(*keys, *FIELDS, "weather_model", "weather_version_id",
                       F.col("fetched_ts").alias("weather_fetched_ts")))
-    positions = aviation.drop(*OUTPUTS, "weather_version_id").withColumns({
-        "grid_id": F.concat_ws(":", F.floor("latitude"), F.floor("longitude")),
-        "weather_hour": F.date_trunc("hour", "event_ts"),
-    })
+    positions = with_weather_keys(aviation.drop(*OUTPUTS, "weather_version_id"))
     joined = positions.join(latest, keys, "left").withColumns({
         "weather_surface_match": F.col("temperature_2m").isNotNull(),
         "weather_altitude_gap_m": F.abs(F.col("geo_altitude_m")
@@ -69,6 +73,25 @@ def compare_reference(data: DataFrame, path: str) -> dict:
             "missing": expected.exceptAll(actual).count()}
 
 
+def merge_enriched(data: DataFrame, target: Path, kind: str) -> bool:
+    """Publier les enrichissements et signaler une fusion évitée."""
+    spark = data.sparkSession
+    table = (DeltaTable.createIfNotExists(spark).location(str(target))
+             .property("aeroguard.tableKind", kind).addColumns(data.schema).execute())
+    if (table.detail().first().properties.get("aeroguard.tableKind") != kind
+            or table.toDF().dtypes != data.dtypes):
+        raise ValueError(f"Table incompatible {target}")
+    # Delta 3.2 recopie les fichiers correspondants même sans mise à jour.
+    # EXCEPT ALL compare aussi les valeurs nulles et les multiplicités.
+    columns = ["source", "event_id", *OUTPUTS, "weather_version_id"]
+    if data.select(*columns).exceptAll(table.toDF().select(*columns)).isEmpty():
+        return True
+    changed = " OR ".join(f"NOT (t.{c} <=> s.{c})" for c in [*OUTPUTS, "weather_version_id"])
+    (table.alias("t").merge(data.alias("s"), "t.source = s.source AND t.event_id = s.event_id")
+     .whenMatchedUpdateAll(condition=changed).whenNotMatchedInsertAll().execute())
+    return False
+
+
 def publish(spark, config, verify=False):
     settings = config["silver"]
     options = settings["enriched"]
@@ -93,21 +116,7 @@ def publish(spark, config, verify=False):
             report.update(compare_reference(data, options["reference_path"]))
             if report["missing"] or report["unexpected"]:
                 raise ValueError(f"Écarts avec la référence historique {report}")
-        table = (DeltaTable.createIfNotExists(spark).location(str(target))
-                 .property("aeroguard.tableKind", KIND).addColumns(data.schema).execute())
-        if (table.detail().first().properties.get("aeroguard.tableKind") != KIND
-                or table.toDF().dtypes != data.dtypes):
-            raise ValueError(f"Table incompatible {target}")
-        # Delta 3.2 recopie les fichiers correspondants même sans mise à jour.
-        # EXCEPT ALL compare aussi les valeurs nulles et les multiplicités.
-        columns = ["source", "event_id", *OUTPUTS, "weather_version_id"]
-        if data.select(*columns).exceptAll(table.toDF().select(*columns)).isEmpty():
-            report["merge_skipped"] = True
-            return report
-        report["merge_skipped"] = False
-        changed = " OR ".join(f"NOT (t.{c} <=> s.{c})" for c in [*OUTPUTS, "weather_version_id"])
-        (table.alias("t").merge(data.alias("s"), "t.source = s.source AND t.event_id = s.event_id")
-         .whenMatchedUpdateAll(condition=changed).whenNotMatchedInsertAll().execute())
+        report["merge_skipped"] = merge_enriched(data, target, KIND)
         return report
     finally:
         data.unpersist()

@@ -41,7 +41,7 @@ def _convert(name, kind, value):
     raise ValueError(name)
 
 
-def annotate(bronze: DataFrame, dataset: str) -> DataFrame:
+def annotate(bronze: DataFrame, dataset: str, *, replay=False) -> DataFrame:
     """Conserver les erreurs de conversion, même pour une mesure facultative."""
     adapter = {"aviation": "history", "weather": "replay"}[dataset]
     fields = yaml.safe_load((SCHEMAS / f"{dataset}.yaml").read_text())["fields"]
@@ -49,7 +49,8 @@ def annotate(bronze: DataFrame, dataset: str) -> DataFrame:
     measures = [f for f in weather if f["spark_type"] in ("INT", "DOUBLE")
                 and f["source"].get("replay")]
     schema = [f"{f['target']} {f['spark_type']}" for f in fields
-              if f["target"] not in ("ingest_ts", "input_path", "processing_context")]
+              if f["target"] not in ("ingest_ts", "input_path", "processing_context")
+              and not (replay and f["target"].startswith("kafka_"))]
     if dataset == "weather":
         schema.append("weather_projection STRING")
     else:
@@ -63,6 +64,8 @@ def annotate(bronze: DataFrame, dataset: str) -> DataFrame:
         errors = []
         row = {"parse_errors": errors}
         try:
+            if replay and raw is not None:
+                raw = bytes(raw).decode("utf-8")
             data = json.loads(raw)
             if not isinstance(data, dict):
                 raise ValueError
@@ -79,13 +82,28 @@ def annotate(bronze: DataFrame, dataset: str) -> DataFrame:
                 errors.append(f"{name}:bronze_mismatch")
         if dataset == "weather":
             add_weather_version(row, measures)
+            if replay and data.get("weather_version_id") != row.get("weather_version_id"):
+                errors.append("weather_version_id:mismatch")
         return row
 
+    if replay:
+        provenance = ["kafka_topic", "kafka_partition", "kafka_offset", "kafka_key",
+                      "kafka_timestamp", "kafka_timestamp_type", "raw_value",
+                      F.lit(None).cast("string").alias("input_path")]
+    else:
+        provenance = ["technical_id", "line_no", "file_fingerprint",
+                      F.col("source_file").alias("input_path")]
     typed = bronze.select(
-        "raw_payload", "technical_id", "line_no", "file_fingerprint", "ingest_ts",
-        F.col("source_file").alias("input_path"), F.lit("batch").alias("processing_context"),
-        decode("raw_payload", "source", "mode").alias("decoded"),
+        "raw_payload", "ingest_ts", *provenance,
+        F.lit("replay" if replay else "batch").alias("processing_context"),
+        decode("raw_value" if replay else "raw_payload", "source", "mode").alias("decoded"),
     ).select("*", "decoded.*").drop("decoded")
+    if replay:
+        key = "icao24" if dataset == "aviation" else "grid_id"
+        mismatch = ~F.col("kafka_key").eqNullSafe(F.encode(key, "UTF-8"))
+        typed = typed.withColumn("parse_errors", F.when(
+            mismatch, F.array_append("parse_errors", F.lit("kafka_key:mismatch"))
+        ).otherwise(F.col("parse_errors")))
     validate = validate_weather if dataset == "weather" else validate_aviation
     return (validate(typed)
             .withColumn("dq_errors", F.concat("parse_errors", "dq_errors"))
@@ -93,7 +111,9 @@ def annotate(bronze: DataFrame, dataset: str) -> DataFrame:
 
 
 def unique_valid(annotated: DataFrame, dataset: str) -> DataFrame:
-    order = Window.partitionBy(*KEYS[dataset]).orderBy("ingest_ts", "file_fingerprint",
-                                                       "line_no", "technical_id")
+    tie_breakers = (["kafka_topic", "kafka_partition", "kafka_offset"]
+                    if "raw_value" in annotated.columns
+                    else ["file_fingerprint", "line_no", "technical_id"])
+    order = Window.partitionBy(*KEYS[dataset]).orderBy("ingest_ts", *tie_breakers)
     return (annotated.filter("dq_passed").withColumn("_rank", F.row_number().over(order))
-            .filter("_rank = 1").drop("_rank", "raw_payload", "dq_errors", "dq_passed"))
+            .filter("_rank = 1").drop("_rank", "raw_payload", "raw_value", "dq_errors", "dq_passed"))

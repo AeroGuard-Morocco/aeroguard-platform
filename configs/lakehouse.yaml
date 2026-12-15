@@ -27,3 +27,11 @@ silver:
     weather_source: open_meteo
     altitude_tolerance_m: 1000
     reference_path: data/processed/history_enriched.jsonl
+streaming:
+  bronze_root: data/lakehouse/bronze/kafka
+  checkpoint_root: data/checkpoints/bronze/kafka
+  max_offsets_per_trigger: 50000
+  silver_root: data/lakehouse/silver/kafka
+  silver_checkpoint_root: data/checkpoints/silver/kafka
+  quarantine_root: data/lakehouse/quarantine/kafka
+  enrichment_checkpoint_root: data/checkpoints/enrichment/kafka
