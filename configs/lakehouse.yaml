@@ -15,3 +15,15 @@ bronze:
     mode: replay
     source_namespace: weather.open_meteo.history
     partition_by: []
+silver:
+  aviation:
+    output_path: data/lakehouse/silver/aviation
+    quarantine_path: data/lakehouse/quarantine/aviation
+  weather:
+    output_path: data/lakehouse/silver/weather
+    quarantine_path: data/lakehouse/quarantine/weather
+  enriched:
+    output_path: data/lakehouse/silver/aviation_enriched
+    weather_source: open_meteo
+    altitude_tolerance_m: 1000
+    reference_path: data/processed/history_enriched.jsonl

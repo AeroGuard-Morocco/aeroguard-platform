@@ -40,7 +40,7 @@ Python, Apache Kafka, Apache Spark, Delta Lake, MongoDB, Apache Airflow, Scikit-
 
 - [ ] J0 — Initialisation et cadrage
 - [ ] J1 — Étude des sources et cahier des charges
-- [ ] J2 — Lakehouse Bronze et Silver
+- [x] J2 — Lakehouse [Bronze](docs/lakehouse/bronze_validation.md) et [Silver](docs/lakehouse/silver_batch.md)
 - [ ] J3 — Kafka et simulateur de rejeu
 - [ ] J4 — Streaming et alertes MongoDB
 - [ ] J5 — Airflow et qualité
