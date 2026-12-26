@@ -1,0 +1,8 @@
+# Minimal Docker UI, deliberately excluding heavy Spark/ML training stacks
+streamlit==1.53.1
+pandas==2.2.3
+numpy==1.26.4
+plotly==6.5.0
+pyarrow==17.0.0
+pymongo==4.15.4
+python-dotenv==1.1.1

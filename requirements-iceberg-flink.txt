@@ -1,0 +1,15 @@
+# Python 3.11 pour les scripts locaux ; PyFlink s'installe dans son Dockerfile.
+pyspark==3.5.3
+pandas==2.2.3
+pyarrow==17.0.0
+numpy==1.26.4
+scikit-learn==1.6.1
+joblib==1.5.3
+requests==2.32.5
+python-dotenv==1.1.1
+confluent-kafka==2.11.1
+pymongo==4.15.4
+streamlit==1.53.1
+plotly==6.5.0
+pytest==9.0.2
+pyyaml==6.0.3

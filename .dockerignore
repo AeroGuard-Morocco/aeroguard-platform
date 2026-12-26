@@ -1,0 +1,23 @@
+# Keep 5+ GB aviation data and all credentials out of OCI images
+.git
+.github
+.venv
+.venv-airflow
+.env
+.env.*
+!.env.example
+__pycache__
+.pytest_cache
+.ipynb_checkpoints
+notebooks
+docs
+reports
+data
+ml/models
+ml/demo_models
+*.pyc
+*.log
+*.sqlite
+*.db
+*.zip
+*.pdf

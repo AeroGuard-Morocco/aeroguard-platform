@@ -1,0 +1,74 @@
+name: CD - deployer demo sur VPS (manuel)
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'SHA de commit publie sur GHCR ou latest'
+        type: string
+        required: true
+        default: 'latest'
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: demo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          persist-credentials: false
+      - name: SSH host key verification and image selection
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          test -n "$VPS_HOST" && test -n "$VPS_USER" && test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS"
+          [[ "$IMAGE_TAG" =~ ^(latest|[0-9a-f]{40})$ ]] || { echo "Invalid image tag"; exit 2; }
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/aeroguard_key"
+          chmod 600 "$HOME/.ssh/aeroguard_key"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-dashboard:${IMAGE_TAG}" >> "$GITHUB_ENV"
+          echo "REMOTE=${VPS_USER}@${VPS_HOST}" >> "$GITHUB_ENV"
+      - name: Upload demo Compose to VPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" "$REMOTE" 'mkdir -p "$HOME/aeroguard"'
+          scp -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" \
+            docker-compose.demo.yml "$REMOTE:aeroguard/docker-compose.demo.yml"
+          printf 'AEROGUARD_IMAGE=%s\nDASHBOARD_BIND=0.0.0.0\n' "$IMAGE" | \
+            ssh -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" "$REMOTE" \
+            'umask 077; cat > "$HOME/aeroguard/.env"'
+      - name: Login GHCR on VPS if package is private
+        shell: bash
+        env:
+          GHCR_USER: ${{ secrets.GHCR_USER }}
+          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${GHCR_READ_TOKEN:-}" ]]; then
+            test -n "$GHCR_USER"
+            printf '%s' "$GHCR_READ_TOKEN" | \
+              ssh -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" "$REMOTE" \
+              "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          fi
+      - name: Start demo and verify health
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" "$REMOTE" \
+            'cd "$HOME/aeroguard" && docker compose -f docker-compose.demo.yml pull && docker compose -f docker-compose.demo.yml up -d --no-build --remove-orphans'
+          ssh -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" "$REMOTE" \
+            'for i in $(seq 1 20); do if curl -fsS http://127.0.0.1:8501/_stcore/health; then exit 0; fi; sleep 3; done; echo "Streamlit unhealthy"; exit 1'
+      - name: Show endpoint hint
+        run: echo 'Demo deployed. Open http://YOUR_VPS_IP:8501 after network/firewall access is configured. Configure TLS before using publicly.'
