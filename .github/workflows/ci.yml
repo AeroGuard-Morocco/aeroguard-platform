@@ -1,0 +1,68 @@
+name: CI - AeroGuard tests et conteneur demo
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false  # 5.2 GB never needed in CI
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-iceberg-flink.txt
+      - name: Install isolated testing dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest==9.0.2 pandas==2.2.3 numpy==1.26.4 \
+            scikit-learn==1.6.1 joblib==1.5.3 pyyaml==6.0.3
+      - name: Python syntax check
+        run: python -m compileall -q airflow dashboard demo lakehouse ml producers replay scripts streaming
+      - name: Files, YAML and LFS pointer checks
+        run: python -m scripts.check_ci_contract
+      - name: Isolated business/ML tests
+        run: |
+          python -m pytest -q tests/test_iceberg_new_pipeline.py \
+            tests/test_pipeline_orchestration.py tests/test_demo_fixtures.py
+      - name: Validate Compose files
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.demo.yml config -q
+  demo-integration:
+    runs-on: ubuntu-latest
+    needs: tests
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build and start Mongo + seed + Streamlit
+        run: docker compose -f docker-compose.demo.yml up -d --build
+      - name: HTTP healthcheck
+        run: python -m scripts.smoke_demo --attempts 40
+      - name: Ensure synthetic aircraft are stored in Mongo
+        run: |
+          docker compose -f docker-compose.demo.yml exec -T dashboard python -c \
+            "from pymongo import MongoClient; d=MongoClient('mongodb://mongodb:27017')['aeroguard_demo']; n=d.positions_current.count_documents({'mode':'demo'}); print('Aircraft:',n); assert n >= 20"
+      - name: Logs if integration fails
+        if: failure()
+        run: docker compose -f docker-compose.demo.yml logs --tail=130
+      - name: Clean up
+        if: always()
+        run: docker compose -f docker-compose.demo.yml down -v

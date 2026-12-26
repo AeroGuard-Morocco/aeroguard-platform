@@ -1,0 +1,51 @@
+# Demo VISUALISATION ONLY, not an Air Traffic Control or an end-to-end Flink demo.
+# Local: docker compose -f docker-compose.demo.yml up -d --build
+# VPS with GHCR: AEROGUARD_IMAGE=ghcr.io/org/repo-dashboard:sha docker compose ... up -d --no-build
+name: aeroguard-demo
+services:
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    volumes:
+      - mongo_demo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  demo-seed:
+    image: ${AEROGUARD_IMAGE:-aeroguard-dashboard:local}
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    command: ["python", "-m", "demo.seed_mongo"]
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DATABASE: aeroguard_demo
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: "no"
+  dashboard:
+    image: ${AEROGUARD_IMAGE:-aeroguard-dashboard:local}
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    ports:
+      - "${DASHBOARD_BIND:-127.0.0.1}:8501:8501"
+    environment:
+      AEROGUARD_DEMO: "1"
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DATABASE: aeroguard_demo
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health',timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 45s
+      retries: 3
+volumes:
+  mongo_demo_data:

@@ -1,0 +1,25 @@
+# Documentation de la nouvelle chaine; la CLI lakehouse.medallion fait autorite.
+engine: apache_spark
+format: apache_iceberg
+catalog: ag
+catalog_type: hadoop
+warehouse: data/iceberg_warehouse
+bronze:
+  aviation: ag.bronze.aviation
+  weather: ag.bronze.weather
+  prefer_raw_provider_responses: true
+silver:
+  aviation: ag.silver.aviation
+  aviation_rejected: ag.silver.aviation_rejected
+  weather: ag.silver.weather
+  enriched: ag.silver.enriched
+  grid_resolution_degrees: 1
+  weather_temporal_resolution: hour
+  weather_pressure_level_hpa: 250
+  altitude_tolerance_m: 1000
+gold:
+  ml_features: ag.gold.ml_features
+  traffic_hourly: ag.gold.traffic_hourly
+  traffic_daily: ag.gold.traffic_daily
+  traffic_by_cell: ag.gold.traffic_by_cell
+  weather_analytics: ag.gold.weather_analytics

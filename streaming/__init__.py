@@ -1,0 +1,1 @@
+"""Traitements Spark Structured Streaming."""

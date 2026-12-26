@@ -1,3 +1,4 @@
+# Generated assets: never commit raw aviation provider data, models or tokens.
 .venv/
 .venv-airflow/
 .airflow/
@@ -6,15 +7,19 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 checkpoints/
-models/
-credentials.json
-.streamlit/secrets.toml
+ml/models/
+reports/iceberg_ml_metrics.json
+reports/iceberg_quality.json
 data/
-.env
-.venv/
-__pycache__/
-checkpoints/
 *.sqlite
-*.dbgit lfs track "data/**"
+*.sqlite3
+*.db
+.DS_Store
 
-git add .gitattributes .gitignore
+# New Iceberg/Airflow workflow reports and generated model artifacts
+ml/demo_models/
+reports/demo_*.json
+reports/gate_*.json
+reports/ml_holdout_evaluation.json
+reports/pipeline_manifest.json
+reports/stream_health.json
