@@ -317,6 +317,7 @@ def make_features(spark):
 def gold_tables(spark, export_root):
     f = make_features(spark)
     write_iceberg(spark, f, "ag.gold.ml_features")
+    f = spark.table("ag.gold.ml_features")
     hourly = f.groupBy("event_date", "hour_utc", "grid_id", "mode").agg(
         F.count("*").alias("positions"), F.countDistinct("icao24").alias("aircraft_distinct"),
         F.avg("altitude_m").alias("avg_altitude_m"),
@@ -352,7 +353,8 @@ def gold_tables(spark, export_root):
         write_iceberg(spark, df, f"ag.gold.{name}")
     export_root.mkdir(parents=True, exist_ok=True)
     # Gold exporte de maniere independante pour Streamlit et l'entrainement hors Spark.
-    for name, df in {**tables, "ml_features": f}.items():
+    for name in (*tables, "ml_features"):
+        df = spark.table(f"ag.gold.{name}")
         (df.coalesce(1) if name != "ml_features" else df).write.mode("overwrite").parquet(str(export_root / name))
     return tables
 

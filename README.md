@@ -57,6 +57,17 @@ docker compose exec flink-jobmanager flink run -d -py /opt/flink/usrlib/streamin
 
 Flink UI : http://localhost:8081. Pour le rejeu, déclencher le DAG manuel **`aeroguard_replay_demo`** dans Airflow, date `2024-06-01`. Il ne faut pas lancer deux jobs Flink identiques.
 
+### Valider le rejeu historique en local
+
+Avec les modèles entraînés, le job Flink actif et le profil streaming démarré, exécuter depuis le venv du projet, hors mode démo, pour le 1er juin 2024.
+
+1. Lancer `python -m scripts.stream_health` pour vérifier les topics, MongoDB et la présence d’un seul job AeroGuard actif.
+2. Lancer `python -m scripts.pipeline replay-weather`. Dans Flink UI, attendre que la jointure ait reçu les 384 observations météo avant d’envoyer les vols. La jointure traite les messages dans l’ordre d’arrivée.
+3. Lancer `python -m scripts.pipeline replay-flights` puis attendre la fin du traitement des 600 positions.
+4. Lancer `python -m scripts.check_replay` et ouvrir la carte Streamlit en mode **replay**.
+
+Le contrôle compare les identifiants, avions et horodatages aux données sources, puis vérifie les positions courantes et la présence des alertes et prédictions attendues selon l’historique MongoDB. Les taux de correspondance météo et la qualité des modèles nécessitent une analyse séparée. Les variables `AEROGUARD_REPLAY_DATE` et `AEROGUARD_REPLAY_LIMIT` doivent rester identiques entre envoi et contrôle. Un même rejeu déjà enregistré peut satisfaire ce contrôle sans nouvelle écriture.
+
 Pour le direct après vérification des identifiants et quotas API :
 
 ```powershell
@@ -141,3 +152,21 @@ Ce mode verifie MongoDB et Streamlit, pas la chaine Kafka/Flink. La voie
 scientifique complete se lance avec les trois DAGs et les services Docker du
 [guide Airflow](docs/PROCESSUS_COMPLET_AIRFLOW_ML.md). Aucune vraie donnee
 aviation n'est embarquee dans l'image de dashboard, ni dans les actions CI.
+
+### Vérifier les données Gold
+
+Après Silver, lancer `python -m scripts.pipeline gold` puis `python -m scripts.pipeline gate-gold`.
+Le calcul lit les positions enrichies et publie les variables ML dans Iceberg.
+Les agrégats utilisent cette table publiée. Les exports Parquet proviennent des cinq tables Iceberg.
+
+| Table | Une ligne par |
+| --- | --- |
+| `ml_features` | événement Silver, y compris les positions sans météo |
+| `traffic_daily` | jour UTC et mode |
+| `traffic_hourly` | jour, heure UTC, cellule et mode |
+| `traffic_by_cell` | cellule et mode sur toute la période |
+| `weather_analytics` | jour UTC, classe de vent et mode, y compris `not_available` |
+
+Le contrôle vérifie les identifiants Silver, l’unicité des groupes, les volumes et l’égalité des exports avec les tables, doublons compris.
+Consulter `reports/gate_gold.json` avant de publier. En mode démo, consulter `reports/demo_gate_gold.json`.
+La couverture météo globale du tableau de bord pondère chaque taux journalier par le nombre de positions observées.
