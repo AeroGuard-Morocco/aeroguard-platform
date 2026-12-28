@@ -24,6 +24,15 @@ def validate(root=ROOT):
         # only syntax validation, the GitHub Actions runner owns evaluation.
         if yaml.safe_load(p.read_text(encoding="utf-8")) is None:
             raise ValueError(f"YAML vide: {p}")
+    topics = yaml.safe_load((root / "configs/topics.yaml").read_text(encoding="utf-8"))["topics"]
+    live = [t["name"] for t in topics if t.get("observed_context") == "live"]
+    replay = sorted((t["replay_dataset"], t["name"], t.get("proposed_key"))
+                    for t in topics if "replay_dataset" in t)
+    if live != ["aviation.flights.raw"] or replay != [
+        ("aviation", "aviation.flights.replay", "icao24"),
+        ("weather", "weather.hourly.raw", "grid_id"),
+    ]:
+        raise ValueError("Routage Kafka incompatible avec replay.simulator ou streaming.bronze")
     for p in ["data/raw/history_normalized.jsonl", "data/weather/replay.jsonl", "data/processed/history_enriched.jsonl"]:
         file = root / p
         if file.exists() and file.stat().st_size < 200:

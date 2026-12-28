@@ -14,6 +14,9 @@ services:
       AIRFLOW_HOME: /opt/airflow
       AIRFLOW__CORE__DAGS_FOLDER: /opt/aeroguard/airflow/dags
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_ENABLED: "false"
+      AIRFLOW__CORE__PARALLELISM: "2"
+      AIRFLOW__API__WORKERS: "1"
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__DEFAULT_TIMEZONE: UTC
       PYTHONPATH: /opt/aeroguard
@@ -42,6 +45,9 @@ services:
       ICEBERG_VERSION: "1.12.0"
     volumes:
       - ./:/opt/aeroguard
+      # Iceberg stores absolute paths. Keep Docker metadata separate from host Spark.
+      - ./data/docker_demo_warehouse:/opt/aeroguard/data/demo_iceberg_warehouse
+      - ./data/docker_warehouse:/opt/aeroguard/data/iceberg_warehouse
       - airflow_state:/opt/airflow
     mem_limit: 7g
 

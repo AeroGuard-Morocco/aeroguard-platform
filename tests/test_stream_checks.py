@@ -4,6 +4,18 @@ from scripts.check_replay import inspect
 from scripts.stream_health import running_aeroguard_jobs
 
 
+def test_replay_waits_for_sink_and_stops_at_timeout(monkeypatch):
+    from scripts import check_replay
+
+    reports = iter([False, True, False])
+    delays = []
+    monkeypatch.setattr(check_replay, "inspect", lambda *_: {"passed": next(reports)})
+    monkeypatch.setattr(check_replay.time, "sleep", delays.append)
+    assert check_replay.wait_for_replay(None, {"id": {}}, 10)["passed"]
+    assert not check_replay.wait_for_replay(None, {"id": {}}, 0)["passed"]
+    assert delays == [2]
+
+
 def test_only_running_aeroguard_jobs_count():
     job = {"name": "AeroGuard Kafka-Weather-ML-Flink", "state": "RUNNING"}
     other = [dict(job, state="FAILED"), dict(job, name="unrelated")]

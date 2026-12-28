@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -51,19 +52,31 @@ def inspect(db, events):
             "errors": errors, "passed": bool(events) and not any(errors.values())}
 
 
+def wait_for_replay(db, events, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        report = inspect(db, events)
+        remaining = deadline - time.monotonic()
+        if report["passed"] or remaining <= 0 or not events:
+            return report
+        time.sleep(min(2, remaining))
+
+
 def main():
     from datetime import date
     from pymongo import MongoClient
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", type=date.fromisoformat, default=os.getenv("AEROGUARD_REPLAY_DATE", "2024-06-01"))
-    parser.add_argument("--file", type=Path, default=Path("data/raw/history_normalized.jsonl"))
+    from scripts.pipeline import paths
+    parser.add_argument("--file", type=Path, default=paths()["flights"])
     parser.add_argument("--limit", type=int, default=int(os.getenv("AEROGUARD_REPLAY_LIMIT", "600")))
+    parser.add_argument("--wait", type=int, default=0, help="Attente maximale en secondes pour MongoDB")
     args = parser.parse_args()
-    if args.limit < 0:
-        parser.error("La limite doit être positive ou nulle")
+    if args.limit < 0 or args.wait < 0:
+        parser.error("La limite et le délai doivent être positifs ou nuls")
     events = expected_events(args.file, args.date, args.limit)
     with MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27018"), serverSelectionTimeoutMS=5000) as client:
-        report = inspect(client[os.getenv("MONGO_DATABASE", "aeroguard_morocco")], events)
+        report = wait_for_replay(client[os.getenv("MONGO_DATABASE", "aeroguard_morocco")], events, args.wait)
     print(json.dumps(report, indent=2))
     if not report["passed"]:
         raise SystemExit(1)

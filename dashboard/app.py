@@ -90,12 +90,12 @@ def render_realtime(mode):
             color_discrete_map={"Observation": "#3a9a76", "A analyser": "#d76262"},
         )
         fig.update_traces(marker={"size": 11})
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     st.caption("DEMO = EVENEMENTS FICTIFS. REPLAY = dates historiques; LIVE = source API si branchee. Ces positions ne sont pas des donnees certifiees.")
     tab1, tab2, tab3 = st.tabs(["Positions", "Alertes analytiques", "Predictions ML"])
     with tab1:
         cols = [x for x in ["icao24", "callsign", "event_ts", "latitude", "longitude", "altitude_m", "velocity_mps", "weather_upper_match", "model_status"] if x in positions]
-        st.dataframe(positions[cols].sort_values("event_ts", ascending=False), use_container_width=True)
+        st.dataframe(positions[cols].sort_values("event_ts", ascending=False), width="stretch")
     with tab2:
         if alerts.empty:
             st.info("Aucune alerte a afficher.")
@@ -103,7 +103,7 @@ def render_realtime(mode):
             cols = [x for x in ["icao24", "event_ts", "alert_type", "rules_triggered", "anomaly_score", "model_version"] if x in alerts]
             if alert_count > len(alerts):
                 st.caption(f"Les {len(alerts)} dernières observations sur {alert_count} sont affichées.")
-            st.dataframe(alerts[cols], use_container_width=True)
+            st.dataframe(alerts[cols], width="stretch")
     with tab3:
         if predictions.empty:
             st.info("Aucune prediction. Entrainez les modeles Gold puis redeployez le job Flink.")
@@ -111,7 +111,7 @@ def render_realtime(mode):
             cols = [x for x in ["icao24", "event_ts", "altitude_m", "predicted_altitude_m", "velocity_mps", "predicted_velocity_mps", "prediction_horizon_s", "model_variant"] if x in predictions]
             if prediction_count > len(predictions):
                 st.caption(f"Les {len(predictions)} dernières observations sur {prediction_count} sont affichées.")
-            st.dataframe(predictions[cols], use_container_width=True)
+            st.dataframe(predictions[cols], width="stretch")
 
 
 def render_gold():
@@ -130,22 +130,22 @@ def render_gold():
     c4.metric("Couverture meteo croisiere", f"{(daily['weather_upper_coverage'] * weights).sum():.1%}")
     fig = px.line(daily.sort_values("event_date"), x="event_date", y="positions", color="mode", markers=True,
                   title="Volume d'observations par jour echantillonne")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     if not hourly.empty:
         st.plotly_chart(px.bar(hourly, x="hour_utc", y="positions", color="mode",
-                               title="Positions par heure UTC (sur les echantillons)"), use_container_width=True)
+                               title="Positions par heure UTC (sur les echantillons)"), width="stretch")
     if not cells.empty:
-        st.dataframe(cells.sort_values("positions", ascending=False), use_container_width=True)
+        st.dataframe(cells.sort_values("positions", ascending=False), width="stretch")
     if not wind.empty:
         st.plotly_chart(px.bar(wind, x="wind_band", y="positions", color="mode", barmode="group",
-                               title="Positions par intensite de vent (météo compatible)"), use_container_width=True)
+                               title="Positions par intensite de vent (météo compatible)"), width="stretch")
     st.caption("L'historique ADS-B Exchange disponible ici n'est pas une observation exhaustive de tous les jours 2017-2026.")
 
 
 def render_ml():
     st.subheader("Modeles et evaluation")
     manifest = MODEL_DIR / "model_bundle.json"
-    report = ROOT / "reports" / f"{REPORT_PREFIX}ml_metrics.json"
+    report = ROOT / "reports" / ("demo_ml_metrics.json" if DEMO else "iceberg_ml_metrics.json")
     if not manifest.exists() or not report.exists():
         st.info("Apres Iceberg Gold : python -m ml.train_iceberg")
         return
@@ -154,13 +154,13 @@ def render_ml():
     st.write("Version du modele :", card.get("model_version"))
     st.json(metrics.get("common_cohort", {}))
     iso = metrics.get("isolation_forest", {})
-    st.dataframe(pd.DataFrame([{"modele": k, **v} for k,v in iso.items()]), use_container_width=True)
+    st.dataframe(pd.DataFrame([{"modele": k, **v} for k,v in iso.items()]), width="stretch")
     for task, compare in metrics.get("regression", {}).items():
         st.markdown(f"**Prediction {task}**")
         data = [{"modele": name, **values.get("metrics_delta", {})} for name, values in compare.items()
                 if "metrics_delta" in values]
         if data:
-            st.dataframe(pd.DataFrame(data), use_container_width=True)
+            st.dataframe(pd.DataFrame(data), width="stretch")
     holdout = ROOT / "reports" / f"{REPORT_PREFIX}ml_holdout_evaluation.json"
     if holdout.is_file():
         v = json.loads(holdout.read_text(encoding="utf-8"))
@@ -175,10 +175,10 @@ def render_ml():
                         "Baseline RMSE": res["persistence_delta"]["rmse"],
                         "Gain RMSE (%)": res.get("rmse_gain_vs_persistence_pct")})
         if rows:
-            st.dataframe(pd.DataFrame(rows), use_container_width=True)
+            st.dataframe(pd.DataFrame(rows), width="stretch")
             st.plotly_chart(px.bar(pd.DataFrame(rows), x="Cible", y="RMSE", color="Modele",
                             barmode="group", title="Prediction: comparaison des erreurs"),
-                            use_container_width=True)
+                            width="stretch")
         st.caption("A = sans meteo; B = avec meteo. Les scores de detection ne sont pas une precision de detection d'incident.")
     st.warning("Un score d'anomalie n'est ni une probabilite d'accident ni une alerte de securite certifiee.")
 

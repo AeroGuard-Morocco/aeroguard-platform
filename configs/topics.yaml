@@ -1,9 +1,18 @@
 topics:
   - name: aviation.flights.raw
+    observed_context: live
     key: icao24
     producer: producers/flight_producer.py or replay/producer.py
     consumer: streaming/flink_job.py
+  # Le simulateur Delta utilise un topic aviation distinct du flux Flink.
+  - name: aviation.flights.replay
+    replay_dataset: aviation
+    proposed_key: icao24
+    producer: replay/simulator.py
+    consumer: streaming/bronze.py
   - name: weather.hourly.raw
+    replay_dataset: weather
+    proposed_key: grid_id
     key: mode:grid_id
     producer: producers/weather_live_producer.py or producers/weather_replay_producer.py
     consumer: streaming/flink_job.py

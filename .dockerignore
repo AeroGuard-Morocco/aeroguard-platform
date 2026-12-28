@@ -3,6 +3,7 @@
 .github
 .venv
 .venv-airflow
+.airflow
 .env
 .env.*
 !.env.example

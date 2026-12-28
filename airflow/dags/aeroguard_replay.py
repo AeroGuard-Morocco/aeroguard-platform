@@ -6,11 +6,14 @@ The waiting interval is a practical compromise, not an event-time correction.
 from __future__ import annotations
 import os
 from datetime import datetime, timedelta, timezone
-from airflow.sdk import DAG
+from airflow.sdk import DAG, Param
 from airflow.providers.standard.operators.bash import BashOperator
 
 ROOT = os.getenv("AEROGUARD_ROOT", "/opt/aeroguard")
-DATE_ENV = {"AEROGUARD_REPLAY_DATE": "{{ params.replay_date }}"}
+DATE_ENV = {
+    "AEROGUARD_REPLAY_DATE": "{{ params.replay_date }}",
+    "AEROGUARD_DEMO": "{{ '1' if params.synthetic else '0' }}",
+}
 
 with DAG(
     dag_id="aeroguard_replay_demo",
@@ -19,7 +22,11 @@ with DAG(
     schedule=None,
     catchup=False,
     max_active_runs=1,
-    params={"replay_date": "2024-06-01"},
+    params={
+        "replay_date": "2024-06-01",
+        "synthetic": Param(os.getenv("AEROGUARD_DEMO", "0") == "1", type="boolean",
+                           title="Utiliser les entrées synthétiques"),
+    },
     default_args={"owner": "AeroGuard-Team", "retries": 0},
     tags=["AeroGuard", "replay", "integration"],
 ) as dag:
@@ -33,4 +40,7 @@ with DAG(
     send_flights = BashOperator(task_id="04_rejouer_avions_bornes", cwd=ROOT,
         bash_command="python -m scripts.pipeline replay-flights", env=DATE_ENV,
         append_env=True, do_xcom_push=False)
-    healthcheck >> send_weather >> wait >> send_flights
+    verify = BashOperator(task_id="05_verifier_mongodb", cwd=ROOT,
+        bash_command="python -m scripts.check_replay --wait 120",
+        env=DATE_ENV, append_env=True, do_xcom_push=False)
+    healthcheck >> send_weather >> wait >> send_flights >> verify

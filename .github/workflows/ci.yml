@@ -35,7 +35,7 @@ jobs:
       - name: Isolated business/ML tests
         run: |
           python -m pytest -q tests/test_iceberg_new_pipeline.py \
-            tests/test_pipeline_orchestration.py tests/test_demo_fixtures.py
+            tests/test_pipeline_orchestration.py tests/test_demo_fixtures.py tests/test_stream_checks.py
       - name: Validate Compose files
         run: |
           docker compose -f docker-compose.yml config -q

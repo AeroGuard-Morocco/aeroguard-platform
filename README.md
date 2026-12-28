@@ -4,6 +4,8 @@
 
 Le code de ce dépôt prolonge les collecteurs existants de l'équipe, son enrichissement Python historique et le premier patch Iceberg/Flink. Il fournit maintenant **la chaîne batch orchestrée intégralement par Airflow**, une voie streaming supervisée séparément, une évaluation ML indépendante et les contrôles de qualité Bronze/Silver/Gold.
 
+[Préparer et présenter la démonstration locale en cinq minutes](docs/DEMONSTRATION_LOCALE.md)
+
 **[Guide français détaillé : installation, architecture, DAG Airflow, apprentissage ML, streaming, tests et rôles](docs/PROCESSUS_COMPLET_AIRFLOW_ML.md)**
 
 ## Architecture
