@@ -119,8 +119,9 @@ def render_gold():
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Positions echantillonnees", f"{int(daily['positions'].sum()):,}".replace(",", " "))
     c2.metric("Journees echantillonnees", daily["event_date"].nunique())
-    c3.metric("Couverture meteo sol", f"{daily['weather_surface_coverage'].mean():.1%}")
-    c4.metric("Couverture meteo croisiere", f"{daily['weather_upper_coverage'].mean():.1%}")
+    weights = daily["positions"] / daily["positions"].sum()
+    c3.metric("Couverture meteo sol", f"{(daily['weather_surface_coverage'] * weights).sum():.1%}")
+    c4.metric("Couverture meteo croisiere", f"{(daily['weather_upper_coverage'] * weights).sum():.1%}")
     fig = px.line(daily.sort_values("event_date"), x="event_date", y="positions", color="mode", markers=True,
                   title="Volume d'observations par jour echantillonne")
     st.plotly_chart(fig, use_container_width=True)

@@ -42,21 +42,48 @@ def inspect(spark, stage, exports):
         good = n > 0 and ne == n and nw > 0 and result["duplicate_event_ids"] == 0 and result["duplicate_weather_keys"] == 0
         return result, good
     if stage == "gold":
-        f = spark.table("ag.gold.ml_features")
-        d = spark.table("ag.gold.traffic_daily")
-        e = spark.table("ag.silver.enriched")
         from pyspark.sql import functions as F
-        positions = f.count()
-        grouped = d.agg(F.sum("positions").alias("total")).first()["total"]
-        export = Path(exports) / "ml_features"
+
+        silver = spark.table("ag.silver.enriched").select("event_id")
+        features = spark.table("ag.gold.ml_features")
+        positions = features.count()
+        ids = features.select("event_id")
         result = {
             "ml_feature_rows": positions,
-            "silver_enriched_rows": e.count(),
-            "daily_positions_sum": int(grouped or 0),
-            "gold_parquet_export_exists": export.is_dir() and bool(list(export.glob("*.parquet"))),
+            "silver_enriched_rows": silver.count(),
+            "distinct_event_ids": ids.agg(F.countDistinct("event_id")).first()[0],
+            "missing_event_ids": silver.join(ids, "event_id", "left_anti").count(),
         }
-        good = positions > 0 and positions == result["silver_enriched_rows"] == result["daily_positions_sum"] and result["gold_parquet_export_exists"]
-        return result, good
+        good = (positions > 0 and positions == result["silver_enriched_rows"]
+                == result["distinct_event_ids"] and result["missing_event_ids"] == 0)
+        grains = {
+            "traffic_daily": ["event_date", "mode"],
+            "traffic_hourly": ["event_date", "hour_utc", "grid_id", "mode"],
+            "traffic_by_cell": ["grid_id", "mode"],
+            "weather_analytics": ["event_date", "wind_band", "mode"],
+        }
+        matches = {}
+        for name in (*grains, "ml_features"):
+            table = spark.table(f"ag.gold.{name}")
+            if name in grains:
+                stats = table.agg(
+                    F.sum("positions"), F.count("*"),
+                    F.countDistinct(F.struct(*grains[name])),
+                    F.count(F.when(F.col("positions") > 0, 1)),
+                ).first()
+                result[name + "_positions_sum"] = stats[0]
+                good &= stats[0] == positions and stats[1] == stats[2] == stats[3]
+            path = Path(exports) / name
+            matches[name] = False
+            if any(path.glob("*.parquet")):
+                exported = spark.read.parquet(str(path))
+                matches[name] = (table.dtypes == exported.dtypes
+                                 and table.count() == exported.count()
+                                 and table.exceptAll(exported).isEmpty())
+        result["daily_positions_sum"] = result["traffic_daily_positions_sum"]
+        result["gold_parquet_export_exists"] = any((Path(exports) / "ml_features").glob("*.parquet"))
+        result["parquet_matches_iceberg"] = matches
+        return result, good and all(matches.values())
     raise ValueError(f"Unknown gate: {stage}")
 
 

@@ -141,3 +141,21 @@ Ce mode verifie MongoDB et Streamlit, pas la chaine Kafka/Flink. La voie
 scientifique complete se lance avec les trois DAGs et les services Docker du
 [guide Airflow](docs/PROCESSUS_COMPLET_AIRFLOW_ML.md). Aucune vraie donnee
 aviation n'est embarquee dans l'image de dashboard, ni dans les actions CI.
+
+### Vérifier les données Gold
+
+Après Silver, lancer `python -m scripts.pipeline gold` puis `python -m scripts.pipeline gate-gold`.
+Le calcul lit les positions enrichies et publie les variables ML dans Iceberg.
+Les agrégats utilisent cette table publiée. Les exports Parquet proviennent des cinq tables Iceberg.
+
+| Table | Une ligne par |
+| --- | --- |
+| `ml_features` | événement Silver, y compris les positions sans météo |
+| `traffic_daily` | jour UTC et mode |
+| `traffic_hourly` | jour, heure UTC, cellule et mode |
+| `traffic_by_cell` | cellule et mode sur toute la période |
+| `weather_analytics` | jour UTC, classe de vent et mode, y compris `not_available` |
+
+Le contrôle vérifie les identifiants Silver, l’unicité des groupes, les volumes et l’égalité des exports avec les tables, doublons compris.
+Consulter `reports/gate_gold.json` avant de publier. En mode démo, consulter `reports/demo_gate_gold.json`.
+La couverture météo globale du tableau de bord pondère chaque taux journalier par le nombre de positions observées.
