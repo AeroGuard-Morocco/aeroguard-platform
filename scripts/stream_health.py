@@ -12,6 +12,11 @@ from pathlib import Path
 REQUIRED_TOPICS = {"aviation.flights.raw", "weather.hourly.raw", "aviation.flights.scored"}
 
 
+def running_aeroguard_jobs(jobs):
+    return [job for job in jobs if job.get("state") == "RUNNING"
+            and job.get("name") == "AeroGuard Kafka-Weather-ML-Flink"]
+
+
 def health(flink_rest, kafka_servers, mongo_uri, database):
     import requests
     from confluent_kafka.admin import AdminClient
@@ -28,6 +33,7 @@ def health(flink_rest, kafka_servers, mongo_uri, database):
     resp.raise_for_status()
     jobs = resp.json().get("jobs", [])
     running = [j for j in jobs if j.get("state") == "RUNNING"]
+    active = running_aeroguard_jobs(running)
     return {
         "checked_utc": datetime.now(timezone.utc).isoformat(),
         "kafka_ok": not missing,
@@ -36,7 +42,8 @@ def health(flink_rest, kafka_servers, mongo_uri, database):
         "mongodb_document_counts": mongodb_counts,
         "flink_running_jobs": len(running),
         "flink_job_names": [j.get("name") for j in running],
-        "passed": not missing and len(running) > 0,
+        "aeroguard_running_jobs": len(active),
+        "passed": not missing and len(active) == 1,
     }
 
 
@@ -53,7 +60,7 @@ def main():
     args.report.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
     if not result["passed"]:
-        raise SystemExit("STREAM_HEALTH_FAIL: Kafka topics ou Flink job absents")
+        raise SystemExit("STREAM_HEALTH_FAIL: Vérifier les topics Kafka et la présence d’un seul job AeroGuard actif")
 
 
 if __name__ == "__main__":

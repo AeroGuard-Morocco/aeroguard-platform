@@ -60,14 +60,16 @@ def render_realtime(mode):
         positions = mongo_rows(db, "positions_current", {"mode": mode}, limit=1200)
         alerts = mongo_rows(db, "alerts", {"mode": mode}, limit=300)
         predictions = mongo_rows(db, "predictions", {"mode": mode}, limit=300)
+        alert_count = db.alerts.count_documents({"mode": mode})
+        prediction_count = db.predictions.count_documents({"mode": mode})
     except Exception as exc:
         st.warning("MongoDB indisponible. Verifiez docker compose, streaming.mongo_sink et MONGO_URI.")
         st.code(str(exc)[:400])
         return
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Avions affiches", len(positions))
-    c2.metric("Alertes enregistrees", len(alerts))
-    c3.metric("Predictions disponibles", len(predictions))
+    c2.metric("Alertes enregistrees", alert_count)
+    c3.metric("Predictions disponibles", prediction_count)
     if len(positions):
         c4.metric("Meteo altitude associee", f"{positions.get('weather_upper_match', pd.Series(False,index=positions.index)).fillna(False).mean():.1%}")
     else:
@@ -99,12 +101,16 @@ def render_realtime(mode):
             st.info("Aucune alerte a afficher.")
         else:
             cols = [x for x in ["icao24", "event_ts", "alert_type", "rules_triggered", "anomaly_score", "model_version"] if x in alerts]
+            if alert_count > len(alerts):
+                st.caption(f"Les {len(alerts)} dernières observations sur {alert_count} sont affichées.")
             st.dataframe(alerts[cols], use_container_width=True)
     with tab3:
         if predictions.empty:
             st.info("Aucune prediction. Entrainez les modeles Gold puis redeployez le job Flink.")
         else:
             cols = [x for x in ["icao24", "event_ts", "altitude_m", "predicted_altitude_m", "velocity_mps", "predicted_velocity_mps", "prediction_horizon_s", "model_variant"] if x in predictions]
+            if prediction_count > len(predictions):
+                st.caption(f"Les {len(predictions)} dernières observations sur {prediction_count} sont affichées.")
             st.dataframe(predictions[cols], use_container_width=True)
 
 
