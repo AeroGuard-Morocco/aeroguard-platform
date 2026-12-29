@@ -40,8 +40,8 @@ def generate(root: Path):
             if model == "gfs_seamless":
                 for h in range(24):
                     weather_out.append({"grid_id": "33:-8", "weather_hour": times[h][:13],
-                        "fetched_ts": int(date.timestamp()), "mode": "replay",
-                        "source": "open_meteo", "weather_model": "era5+gfs_seamless",
+                        "fetched_ts": int(date.timestamp()), "mode": "demo",
+                        "source": "synthetic", "weather_model": "era5+gfs_seamless",
                         "temperature_2m": 22.0, "relative_humidity_2m": 65.0,
                         "precipitation": 0.0, "wind_speed_10m": 5.0,
                         "wind_direction_10m": 270.0, "pressure_msl": 1012.0,
@@ -76,7 +76,7 @@ def generate(root: Path):
                     "vertical_rate_mps": a["baro_rate"] * .00508,
                     "heading_deg": a["track"], "on_ground": False,
                     "position_age_s": a["seen_pos"], "snapshot_ts": now.timestamp(),
-                    "source": "synthetic", "mode": "replay"})
+                    "source": "synthetic", "mode": "demo"})
     (root / "history_normalized.jsonl").write_text(
         "".join(json.dumps(r) + "\n" for r in sorted(flights_out, key=lambda x: x["event_ts"])),
         encoding="utf-8")

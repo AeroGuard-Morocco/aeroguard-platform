@@ -2,6 +2,7 @@
 
 python -m scripts.verify_inputs
 """
+import argparse
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PATHS = {
@@ -15,7 +16,19 @@ PATHS = {
 }
 
 
-def main():
+def main(argv=None):
+    from scripts.pipeline import paths, preflight
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-ready", action="store_true", help="Also require Gold and the ML manifest")
+    args = parser.parse_args(argv)
+    preflight()
+    if args.require_ready:
+        p = paths()
+        manifest = p["models"] / "model_bundle.json"
+        if not manifest.is_file() or not manifest.stat().st_size:
+            parser.error(f"Missing ML bundle: {manifest}")
+        if not any(f.stat().st_size for f in (p["exports"] / "ml_features").glob("*.parquet")):
+            parser.error("Missing Gold ml_features export")
     for name, path in PATHS.items():
         if path.is_file():
             with path.open("rb") as f:

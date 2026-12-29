@@ -5,6 +5,7 @@ permissions:
   contents: read
 jobs:
   deploy-full:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: full-stack
@@ -29,7 +30,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ssh -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" "$REMOTE" 'bash -se' <<'REMOTE_SCRIPT'
+          ssh -o StrictHostKeyChecking=yes -i "$HOME/.ssh/aeroguard_key" "$REMOTE" "bash -se -- ${{ github.sha }}" <<'REMOTE_SCRIPT'
           set -euo pipefail
           cd "$HOME/aeroguard-platform"
           test -f docker-compose.yml || { echo 'Cloner le repo sur le VPS avant ce workflow'; exit 2; }
@@ -40,6 +41,8 @@ jobs:
           fi
           git checkout main
           git pull --ff-only origin main
+          test "$(git rev-parse HEAD)" = "$1"
+          export AEROGUARD_TAG="$1"
           git lfs pull
           python3 -m scripts.verify_inputs
           docker compose up -d --build kafka mongodb flink-jobmanager flink-taskmanager
@@ -47,5 +50,11 @@ jobs:
           docker compose --profile streaming up -d --build mongo-sink
           docker compose --profile airflow --profile dashboard up -d --build airflow dashboard
           docker compose ps
-          echo 'SERVICES DEMARRES. Soumettre Flink et declencher les DAGs manuellement apres validation.'
+          docker compose --profile airflow exec -T airflow python -m scripts.pipeline gate-models
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 5 http://localhost:8081/jobs/overview |
+            python3 -c "import sys,json; assert not any(j['name']=='AeroGuard Kafka-Weather-ML-Flink' and j['state'] not in ('FAILED','FINISHED','CANCELED') for j in json.load(sys.stdin)['jobs'])"
+          docker compose exec -T flink-jobmanager flink run -d -py /opt/flink/usrlib/streaming/flink_job.py
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 5 http://localhost:8080/api/v2/monitor/health >/dev/null
+          curl -fsS "http://localhost:${DASHBOARD_PORT:-8501}/_stcore/health"
+          docker compose --profile airflow exec -T airflow python -m scripts.stream_health
           REMOTE_SCRIPT

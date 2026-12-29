@@ -1,0 +1,264 @@
+{
+  "model_version": "iceberg-ml-20261228T223015Z",
+  "evaluated_at_utc": "2026-12-28T22:30:31.790606+00:00",
+  "missing_sample": {
+    "abs_accel_mps2": 8592,
+    "abs_climb_rate_obs_mps": 10346,
+    "abs_turn_rate_dps": 9507,
+    "abs_vertical_rate_mps": 3566,
+    "accel_mps2": 8592,
+    "altitude_m": 2759,
+    "altitude_next_delta_m": 10346,
+    "climb_rate_obs_mps": 10346,
+    "cloud_cover": 1636,
+    "event_ts": 0,
+    "horizon_s": 7710,
+    "on_ground": 209,
+    "precipitation": 1636,
+    "pressure_msl": 1636,
+    "relative_humidity_250hPa": 23757,
+    "speed_next_delta_mps": 8592,
+    "temperature_250hPa": 23757,
+    "temperature_2m": 1636,
+    "turn_rate_dps": 9507,
+    "velocity_mps": 711,
+    "vertical_rate_mps": 3566,
+    "weather_upper_match": 0,
+    "wind_speed_10m": 1636,
+    "wind_speed_250hPa": 23757,
+    "event_date": 0
+  },
+  "horizon_s": 60,
+  "gold_rows": 109891,
+  "common_test_rows": 8889,
+  "test_dates": [
+    "2025-10-01",
+    "2025-11-01",
+    "2025-12-01",
+    "2026-01-01",
+    "2026-02-01",
+    "2026-03-01",
+    "2026-04-01",
+    "2026-05-01",
+    "2026-06-01",
+    "2026-07-01",
+    "2026-08-01",
+    "2026-09-01",
+    "2026-10-01",
+    "2026-11-01"
+  ],
+  "anomaly": {
+    "A": {
+      "n": 8889,
+      "flag_count": 80,
+      "flag_rate": 0.008999887501406232,
+      "score_p50": 0.3835467642811976,
+      "score_p95": 0.5802124577391375,
+      "threshold_validation": 0.6606576638404412
+    },
+    "B": {
+      "n": 8889,
+      "flag_count": 48,
+      "flag_rate": 0.005399932500843739,
+      "score_p50": 0.42879446303795454,
+      "score_p95": 0.5291935022872146,
+      "threshold_validation": 0.5950620056920043
+    },
+    "agreement_ab": 0.9937000787490157
+  },
+  "regression": {
+    "altitude": {
+      "A": {
+        "status": "evaluated",
+        "n": 6159,
+        "prediction_delta": {
+          "mae": 22.902071484517677,
+          "rmse": 62.365445513447476,
+          "r2": 0.9070812059536939
+        },
+        "persistence_delta": {
+          "mae": 81.75756453969798,
+          "rmse": 204.66689692029576,
+          "r2": -0.0007157070208221317
+        },
+        "rmse_gain_vs_persistence_pct": 69.5283182322666,
+        "top_features": [
+          [
+            "vertical_rate_mps",
+            0.9588953804957946
+          ],
+          [
+            "altitude_m",
+            0.009830021262344293
+          ],
+          [
+            "climb_rate_obs_mps",
+            0.008488170305418815
+          ],
+          [
+            "accel_mps2",
+            0.008431176504695256
+          ],
+          [
+            "velocity_mps",
+            0.008300157929396796
+          ],
+          [
+            "turn_rate_dps",
+            0.0060550935023502665
+          ],
+          [
+            "horizon_s",
+            0.0
+          ]
+        ]
+      },
+      "B": {
+        "status": "evaluated",
+        "n": 6159,
+        "prediction_delta": {
+          "mae": 22.783734899381304,
+          "rmse": 62.31376184359006,
+          "r2": 0.9072351499947481
+        },
+        "persistence_delta": {
+          "mae": 81.75756453969798,
+          "rmse": 204.66689692029576,
+          "r2": -0.0007157070208221317
+        },
+        "rmse_gain_vs_persistence_pct": 69.5535708112792,
+        "top_features": [
+          [
+            "vertical_rate_mps",
+            0.9552795887264816
+          ],
+          [
+            "altitude_m",
+            0.0074737360464118135
+          ],
+          [
+            "climb_rate_obs_mps",
+            0.006160700054436085
+          ],
+          [
+            "accel_mps2",
+            0.005796824741749272
+          ],
+          [
+            "velocity_mps",
+            0.004634365751013264
+          ],
+          [
+            "turn_rate_dps",
+            0.0034821055723295406
+          ],
+          [
+            "pressure_msl",
+            0.003297651868044999
+          ],
+          [
+            "wind_speed_250hPa",
+            0.002669856846619144
+          ]
+        ]
+      }
+    },
+    "velocity": {
+      "A": {
+        "status": "evaluated",
+        "n": 6159,
+        "prediction_delta": {
+          "mae": 1.2910557666384002,
+          "rmse": 2.2206582320903063,
+          "r2": 0.08622883869016673
+        },
+        "persistence_delta": {
+          "mae": 1.324900029810034,
+          "rmse": 2.335534415511858,
+          "r2": -0.01075649774613141
+        },
+        "rmse_gain_vs_persistence_pct": 4.918625161700951,
+        "top_features": [
+          [
+            "accel_mps2",
+            0.2487565276571087
+          ],
+          [
+            "vertical_rate_mps",
+            0.1776971909643612
+          ],
+          [
+            "climb_rate_obs_mps",
+            0.16988346580463504
+          ],
+          [
+            "velocity_mps",
+            0.16804709940224413
+          ],
+          [
+            "turn_rate_dps",
+            0.12877400677342127
+          ],
+          [
+            "altitude_m",
+            0.1068417093982298
+          ],
+          [
+            "horizon_s",
+            0.0
+          ]
+        ]
+      },
+      "B": {
+        "status": "evaluated",
+        "n": 6159,
+        "prediction_delta": {
+          "mae": 1.25873180584755,
+          "rmse": 2.1965379844473802,
+          "r2": 0.10597135262851598
+        },
+        "persistence_delta": {
+          "mae": 1.324900029810034,
+          "rmse": 2.335534415511858,
+          "r2": -0.01075649774613141
+        },
+        "rmse_gain_vs_persistence_pct": 5.951375845344372,
+        "top_features": [
+          [
+            "accel_mps2",
+            0.19918936456592864
+          ],
+          [
+            "vertical_rate_mps",
+            0.1437659724063732
+          ],
+          [
+            "climb_rate_obs_mps",
+            0.13582262500412978
+          ],
+          [
+            "velocity_mps",
+            0.09539161840653902
+          ],
+          [
+            "turn_rate_dps",
+            0.07708568375609769
+          ],
+          [
+            "altitude_m",
+            0.0666342176793262
+          ],
+          [
+            "wind_speed_250hPa",
+            0.06166659745400993
+          ],
+          [
+            "pressure_msl",
+            0.04897893641504162
+          ]
+        ]
+      }
+    }
+  },
+  "caution": "Scores non supervises sans labels reels d'incident; ce ne sont pas des probabilites de danger."
+}

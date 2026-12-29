@@ -15,4 +15,5 @@ RUN curl --fail --location --retry 3 \
     -o /opt/flink/lib/flink-sql-connector-kafka-3.4.0-1.20.jar
 ENV PYTHONPATH=/opt/flink/usrlib
 WORKDIR /opt/flink
+RUN mkdir -p /opt/flink/checkpoints && chown flink:flink /opt/flink/checkpoints
 USER flink

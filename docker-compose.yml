@@ -6,7 +6,7 @@ services:
     build:
       context: .
       dockerfile: airflow/Dockerfile
-    image: aeroguard/airflow-spark:3.4.1
+    image: aeroguard/airflow-spark:${AEROGUARD_TAG:-3.4.1}
     command: standalone
     ports:
       - "127.0.0.1:8080:8080"
@@ -21,6 +21,7 @@ services:
       AIRFLOW__CORE__DEFAULT_TIMEZONE: UTC
       PYTHONPATH: /opt/aeroguard
       AEROGUARD_ROOT: /opt/aeroguard
+      LIVE_MAX_AGE_S: ${LIVE_MAX_AGE_S:-600}
       AEROGUARD_DEMO: ${AEROGUARD_DEMO:-0}
       AEROGUARD_BATCH_SCHEDULE: ${AEROGUARD_BATCH_SCHEDULE:-}
       AEROGUARD_STREAM_SCHEDULE: ${AEROGUARD_STREAM_SCHEDULE:-@hourly}
@@ -39,6 +40,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DATABASE: aeroguard_morocco
+      DASHBOARD_URL: http://dashboard:8501
+      AEROGUARD_REPLAY_DATE: ${AEROGUARD_REPLAY_DATE:-2024-06-01}
       FLINK_REST_URL: http://flink-jobmanager:8081
       SPARK_MASTER: "local[2]"
       SPARK_DRIVER_MEMORY: 3g
@@ -87,7 +90,7 @@ services:
     build:
       context: .
       dockerfile: streaming/Dockerfile.sink
-    image: aeroguard/python-stream:3.11
+    image: aeroguard/python-stream:${AEROGUARD_TAG:-3.11}
     command: ["python", "-m", "streaming.mongo_sink"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
@@ -106,7 +109,7 @@ services:
     build:
       context: .
       dockerfile: streaming/Dockerfile.sink
-    image: aeroguard/python-stream:3.11
+    image: aeroguard/python-stream:${AEROGUARD_TAG:-3.11}
     command: ["python", "-m", "producers.flight_producer", "--interval", "120"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
@@ -123,7 +126,7 @@ services:
     build:
       context: .
       dockerfile: streaming/Dockerfile.sink
-    image: aeroguard/python-stream:3.11
+    image: aeroguard/python-stream:${AEROGUARD_TAG:-3.11}
     command: ["python", "-m", "producers.weather_live_producer", "--interval", "3600"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
@@ -139,15 +142,22 @@ services:
     build:
       context: .
       dockerfile: dashboard/Dockerfile
-    image: aeroguard-dashboard:local
+    image: aeroguard-dashboard:${AEROGUARD_TAG:-local}
     ports:
-      - "127.0.0.1:8501:8501"
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
     environment:
+      LIVE_MAX_AGE_S: ${LIVE_MAX_AGE_S:-600}
       AEROGUARD_DEMO: ${AEROGUARD_DEMO:-0}
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DATABASE: aeroguard_morocco
     volumes:
-      - ./:/opt/aeroguard:ro
+      - ./dashboard:/opt/aeroguard/dashboard:ro
+      - ./.streamlit:/opt/aeroguard/.streamlit:ro
+      - ./scripts:/opt/aeroguard/scripts:ro
+      - ./reports:/opt/aeroguard/reports:ro
+      - ./ml:/opt/aeroguard/ml:ro
+      - ./data/gold_exports:/opt/aeroguard/data/gold_exports:ro
+      - ./data/demo_gold_exports:/opt/aeroguard/data/demo_gold_exports:ro
     depends_on:
       - mongodb
     restart: unless-stopped
@@ -156,7 +166,7 @@ services:
     build:
       context: .
       dockerfile: flink/Dockerfile
-    image: aeroguard/flink-py:1.20.6
+    image: aeroguard/flink-py:${AEROGUARD_TAG:-1.20.6}
     command: jobmanager
     ports:
       - "127.0.0.1:8081:8081"
@@ -165,40 +175,46 @@ services:
         jobmanager.rpc.address: flink-jobmanager
         taskmanager.numberOfTaskSlots: 2
         parallelism.default: 1
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+        execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+        restart-strategy.type: fixed-delay
+        restart-strategy.fixed-delay.attempts: 4
+        restart-strategy.fixed-delay.delay: 10 s
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       AEROGUARD_MODEL_DIR: /opt/flink/usrlib/ml/${AEROGUARD_MODEL_SUBDIR:-models}
       PREDICT_HORIZON_S: "60"
       FLINK_WEATHER_TTL_HOURS: "48"
       FLINK_AIRCRAFT_TTL_HOURS: "24"
     volumes:
+      - flink_checkpoints:/opt/flink/checkpoints
       - ./streaming:/opt/flink/usrlib/streaming:ro
       - ./ml:/opt/flink/usrlib/ml:ro
     depends_on:
       - kafka
 
   flink-taskmanager:
-    image: aeroguard/flink-py:1.20.6
-    build:
-      context: .
-      dockerfile: flink/Dockerfile
+    image: aeroguard/flink-py:${AEROGUARD_TAG:-1.20.6}
     command: taskmanager
     environment:
       FLINK_PROPERTIES: |
         jobmanager.rpc.address: flink-jobmanager
         taskmanager.numberOfTaskSlots: 2
         parallelism.default: 1
+        state.checkpoints.dir: file:///opt/flink/checkpoints
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       AEROGUARD_MODEL_DIR: /opt/flink/usrlib/ml/${AEROGUARD_MODEL_SUBDIR:-models}
       PREDICT_HORIZON_S: "60"
       FLINK_WEATHER_TTL_HOURS: "48"
       FLINK_AIRCRAFT_TTL_HOURS: "24"
     volumes:
+      - flink_checkpoints:/opt/flink/checkpoints
       - ./streaming:/opt/flink/usrlib/streaming:ro
       - ./ml:/opt/flink/usrlib/ml:ro
     depends_on:
       - flink-jobmanager
 
 volumes:
+  flink_checkpoints:
   airflow_state:
   kafka_data_new:
   mongo_data:

@@ -11,11 +11,14 @@ import os
 from datetime import datetime, timezone
 
 from confluent_kafka import Consumer, KafkaException
+from pymongo.errors import DuplicateKeyError
 from pymongo import MongoClient, ASCENDING, DESCENDING
 
 
 def store_record(db, r):
-    mode = str(r.get("mode") or "live")
+    mode = r["mode"]
+    if mode not in ("live", "demo", "replay") or (mode == "live" and r.get("source") != "opensky"):
+        raise ValueError("Invalid source or mode")
     icao = str(r["icao24"])
     event_id = str(r["event_id"])
     event_ts = int(r["event_ts"])
@@ -27,9 +30,13 @@ def store_record(db, r):
     # Keep replay and live state independent, avoid overwriting with stale replay.
     db.positions_history.update_one({"_id": key}, {"$setOnInsert": record}, upsert=True)
     current_id = f"{mode}:{icao}"
-    existing = db.positions_current.find_one({"_id": current_id}, {"event_ts": 1})
-    if existing is None or int(existing.get("event_ts", -1)) <= event_ts:
-        db.positions_current.replace_one({"_id": current_id}, {**record, "_id": current_id}, upsert=True)
+    newer = {"_id": current_id, "event_ts": {"$lt": event_ts}}
+    current = {**record, "_id": current_id}
+    try:
+        db.positions_current.replace_one(newer, current, upsert=True)
+    except DuplicateKeyError:
+        # An equal/newer row already exists or another consumer won the insert.
+        db.positions_current.replace_one(newer, current)
     if r.get("predicted_altitude_m") is not None or r.get("predicted_velocity_mps") is not None:
         db.predictions.update_one({"_id": key}, {"$setOnInsert": record}, upsert=True)
     if bool(r.get("alert_flag")):
@@ -46,6 +53,7 @@ def main():
     db = client[a.database]
     client.admin.command("ping")
     db.positions_history.create_index([("mode", ASCENDING), ("event_ts", DESCENDING)])
+    db.positions_history.create_index([("mode", ASCENDING), ("icao24", ASCENDING), ("event_ts", DESCENDING)])
     db.positions_current.create_index([("mode", ASCENDING), ("event_ts", DESCENDING)])
     db.alerts.create_index([("mode", ASCENDING), ("event_ts", DESCENDING)])
     db.predictions.create_index([("mode", ASCENDING), ("event_ts", DESCENDING)])

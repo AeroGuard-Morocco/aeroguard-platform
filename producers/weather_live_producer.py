@@ -5,7 +5,7 @@ Hourly polling; no need to query API for each airplane position.
 from __future__ import annotations
 
 import argparse
-import json
+from producers.delivery import Delivery
 import os
 import time
 from datetime import datetime, timezone
@@ -28,16 +28,22 @@ def fetch_weather(bounds=(32, 36, -9, -5)):
     hour = now.strftime("%Y-%m-%dT%H")
     for lat in range(bounds[0], bounds[1]):
         for lon in range(bounds[2], bounds[3]):
-            response = requests.get("https://api.open-meteo.com/v1/forecast", params={
-                "latitude": lat + .5, "longitude": lon + .5,
-                "hourly": ",".join(VARIABLES), "timezone": "GMT",
-                "wind_speed_unit": "ms", "forecast_days": 2,
-            }, timeout=60)
-            response.raise_for_status()
-            hourly = response.json()["hourly"]
+            try:
+                response = requests.get("https://api.open-meteo.com/v1/forecast", params={
+                    "latitude": lat + .5, "longitude": lon + .5,
+                    "hourly": ",".join(VARIABLES), "timezone": "GMT",
+                    "wind_speed_unit": "ms", "forecast_days": 2,
+                }, timeout=60)
+                response.raise_for_status()
+                hourly = response.json()["hourly"]
+            except (requests.RequestException, KeyError, ValueError) as exc:
+                print(f"Cellule indisponible {lat}:{lon} ({type(exc).__name__})", flush=True)
+                if getattr(getattr(exc, "response", None), "status_code", None) == 429:
+                    return
+                continue
             indexes = [i for i, t in enumerate(hourly["time"]) if t[:13] == hour]
             if not indexes:
-                raise RuntimeError(f"Heure {hour} absente pour cellule {lat}:{lon}")
+                continue
             i = indexes[0]
             row = {"grid_id": f"{lat}:{lon}", "weather_hour": hour,
                    "fetched_ts": int(now.timestamp()), "mode": "live",
@@ -56,19 +62,20 @@ def main():
     a = p.parse_args()
     producer = Producer({"bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
                          "enable.idempotence": True, "acks": "all"})
+    delivery = Delivery(producer)
     try:
         while True:
-            rows = list(fetch_weather())
-            for row in rows:
-                producer.produce("weather.hourly.raw", key=f"{row['mode']}:{row['grid_id']}",
-                                 value=json.dumps(row, allow_nan=False))
-                producer.poll(0)
-            if producer.flush(30):
-                raise RuntimeError("Kafka n'a pas confirme tous les messages meteo")
-            print("Meteo publiee:", len(rows), flush=True)
+            count = 0
+            for row in fetch_weather():
+                count += 1
+                delivery.send("weather.hourly.raw", f"{row['mode']}:{row['grid_id']}", row)
+            delivery.confirm()
+            print("Meteo publiee:", count, flush=True)
+            if a.once and not count:
+                raise SystemExit("Aucune cellule disponible")
             if a.once:
                 break
-            time.sleep(a.interval)
+            time.sleep(min(a.interval, 3601 - time.time() % 3600) if count else 300)
     finally:
         producer.flush(20)
 

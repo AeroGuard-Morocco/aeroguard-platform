@@ -6,7 +6,7 @@ python -m producers.flight_producer --interval 120
 from __future__ import annotations
 
 import argparse
-import json
+from producers.delivery import Delivery
 import os
 import time
 from dotenv import load_dotenv
@@ -24,17 +24,15 @@ def main():
         parser.error("Respecter les quotas OpenSky; choisir un intervalle >=60s")
     producer = Producer({"bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
                          "enable.idempotence": True, "acks": "all"})
+    delivery = Delivery(producer)
     try:
         while True:
             flights = get_flights()
             for flight in flights:
                 flight["mode"] = "live"
                 flight["source"] = "opensky"
-                producer.produce("aviation.flights.raw", key=flight["icao24"],
-                                 value=json.dumps(flight, allow_nan=False))
-                producer.poll(0)
-            if producer.flush(30):
-                raise RuntimeError("Des messages OpenSky ne sont pas confirmes par Kafka")
+                delivery.send("aviation.flights.raw", flight["icao24"], flight)
+            delivery.confirm()
             print("Positions OpenSky publiees:", len(flights), flush=True)
             if args.once:
                 break

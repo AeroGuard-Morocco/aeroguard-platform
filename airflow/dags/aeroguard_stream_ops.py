@@ -21,7 +21,7 @@ with DAG(
     check_stream = BashOperator(
         task_id="check_kafka_flink_mongo",
         cwd=os.getenv("AEROGUARD_ROOT", "/opt/aeroguard"),
-        bash_command="python -m scripts.stream_health",
+        bash_command="python -m scripts.stream_health && python -m scripts.verify_live_e2e",
         execution_timeout=timedelta(minutes=5),
         do_xcom_push=False,
     )

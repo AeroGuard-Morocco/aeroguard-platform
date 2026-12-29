@@ -44,6 +44,7 @@ def test_no_api_collection_without_permission(monkeypatch):
 
 
 def test_lfs_pointer_rejected(monkeypatch, tmp_path):
+    monkeypatch.setenv("AEROGUARD_AVIATION_SOURCE", "normalized")
     flight = tmp_path / "flights.jsonl"
     flight.write_text("version https://git-lfs.github.com/spec/v1\n", encoding="utf-8")
     weather = tmp_path / "weather.jsonl"
@@ -118,6 +119,11 @@ def test_train_eval_models_on_dataframe(monkeypatch, tmp_path):
                         "--report", str(report), "--min-train", "50"])
     manifest = json.loads((models / "model_bundle.json").read_text())
     assert {"isoforest_A", "isoforest_B", "rf_altitude_A", "rf_altitude_B"} <= set(manifest["models"])
+    from streaming.scoring_core import ModelBundle
+    bundle = ModelBundle(models)
+    prediction = bundle.infer(rows[-1].copy())
+    assert np.isfinite(prediction["predicted_velocity_mps"])
+    assert np.isfinite(prediction["predicted_altitude_m"])
     validation = evaluate_iceberg.evaluate(tmp_path, models, max_rows=1000)
     assert validation["common_test_rows"] == 150
     assert validation["regression"]["altitude"]["A"]["status"] == "evaluated"
@@ -128,6 +134,7 @@ def test_train_eval_models_on_dataframe(monkeypatch, tmp_path):
 
 def test_raw_lfs_pointer_rejected(monkeypatch, tmp_path):
     """A ZIP exported from GitHub can contain pointers even for raw .json.gz files."""
+    monkeypatch.setenv("AEROGUARD_AVIATION_SOURCE", "raw")
     raw = tmp_path / "raw"
     raw.mkdir()
     (raw / "120000Z.json.gz").write_text(

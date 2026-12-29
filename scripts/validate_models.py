@@ -15,12 +15,26 @@ def validate(models: Path, metrics: Path, evaluation: Path | None = None) -> dic
         raise FileNotFoundError("Model bundle ou rapport ML introuvable: entrainement requis")
     bundle = json.loads(manifest.read_text(encoding="utf-8"))
     results = json.loads(metrics.read_text(encoding="utf-8"))
+    if not bundle.get("model_version") or results.get("model_version") != bundle["model_version"]:
+        raise ValueError("Rapport et modèles de versions différentes")
     details = {}
-    expected = {"isoforest_A", "isoforest_B", "rf_altitude_A", "rf_altitude_B"}
+    expected = {"isoforest_A", "isoforest_B", "rf_altitude_A", "rf_altitude_B", "rf_velocity_A", "rf_velocity_B"}
     available = set(bundle.get("models", {}))
     if not expected <= available:
         raise ValueError(f"Modeles manquants: {sorted(expected - available)}. Cohorte insuffisante?")
+    from ml.features import KINEMATIC_FEATURES, SIGNED_KINEMATIC_FEATURES, WEATHER_FEATURES
+    import sklearn
+    if bundle.get("sklearn_version") != sklearn.__version__ or bundle.get("horizon_s") != 60:
+        raise ValueError("Version scikit-learn ou horizon incompatible")
     for name, item in bundle["models"].items():
+        regression = name.startswith("rf_")
+        features = list(SIGNED_KINEMATIC_FEATURES if regression else KINEMATIC_FEATURES)
+        if name.endswith("_B"):
+            features.extend(WEATHER_FEATURES)
+        if regression:
+            features.append("horizon_s")
+        if item["features"] != features:
+            raise ValueError(f"Variables inattendues: {name}")
         filename = item["file"]
         if Path(filename).name != filename:
             raise ValueError(f"Nom de modele non canonique: {name}")

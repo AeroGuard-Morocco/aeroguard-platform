@@ -71,16 +71,25 @@ def preflight() -> None:
         ("aviation", p["raw"], p["flights"], ".json.gz"),
         ("weather", p["cache"], p["weather"], ".json"),
     ):
-        first_raw = next(root.rglob(f"*{suffix}"), None) if root.is_dir() else None
+        preference = os.getenv(f"AEROGUARD_{typ.upper()}_SOURCE", "auto")
+        first_raw = next(root.rglob(f"*{suffix}"), None) if root.is_dir() and preference != "normalized" else None
+        if preference == "raw" and first_raw is None:
+            raise FileNotFoundError(f"Archives absentes: {root}")
         raw = first_raw is not None
         chosen = first_raw if raw else normalized
         if not chosen.is_file():
             raise FileNotFoundError(f"Aucune source {typ}: {root} ou {normalized}")
-        # Read only the first 90 bytes: historical datasets may exceed 5 GB.
-        with chosen.open("rb") as source_file:
-            head = source_file.read(90)
-        if head.startswith(b"version https://git-lfs.github.com/spec/v1"):
-            raise ValueError(f"{chosen} est un pointeur LFS : lancer git lfs pull")
+        files = root.rglob(f"*{suffix}") if raw else [chosen]
+        for item in files:
+            # Read small files and the first record. LFS pointers are tiny.
+            if item != chosen and item.stat().st_size > 1024:
+                continue
+            with item.open("rb") as source_file:
+                head = source_file.read(90)
+            if not head.strip():
+                raise ValueError(f"Source vide: {item}")
+            if head.startswith(b"version https://git-lfs.github.com/spec/v1"):
+                raise ValueError(f"{item} est un pointeur LFS : lancer git lfs pull")
         print(f"{typ}: {'RAW' if raw else 'JSONL normalized fallback'}", flush=True)
     p["warehouse"].parent.mkdir(parents=True, exist_ok=True)
     print("PREFLIGHT_OK mode:", "DEMO synthetic" if is_demo() else "REAL samples")

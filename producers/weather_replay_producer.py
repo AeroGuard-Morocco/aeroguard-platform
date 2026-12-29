@@ -26,13 +26,15 @@ def main():
             r = json.loads(line)
             if r["weather_hour"][:10] != a.date:
                 continue
-            r["mode"] = "replay"
-            producer.produce("weather.hourly.raw", key=f"replay:{r['grid_id']}",
+            r["mode"] = "demo" if os.getenv("AEROGUARD_DEMO") == "1" or r.get("mode") == "demo" else "replay"
+            producer.produce("weather.hourly.raw", key=f"{r['mode']}:{r['grid_id']}",
                              value=json.dumps(r, allow_nan=False))
             n += 1
             producer.poll(0)
     if producer.flush(30):
         raise RuntimeError("Kafka n'a pas confirme la meteo historique")
+    if not n:
+        raise SystemExit("Aucune meteo pour la date demandee")
     print("Meteo replay publiee:", n)
 
 

@@ -1,5 +1,9 @@
 # AeroGuard Morocco — projet Big Data & Machine Learning, architecture complète
 
+**Professional Edition** · [Démarrer les deux interfaces](docs/DEMARRAGE_APPLICATION.md) · [Parcours des sept pages](docs/INTERFACE_PROFESSIONNELLE.md) · [Validation et mesures](reports/VALIDATION_PROFESSIONAL_EDITION.md)
+
+**Démonstration ENSIAS.** Consulter le [démarrage Windows](docs/DEMARRAGE_LIVE.md), les [contrats de données](docs/ARCHITECTURE_FINALE.md) et le [bilan des tests](reports/VALIDATION_E2E.md). Le verdict live figure dans `reports/live_e2e.json`. Le résultat ML est indépendant.
+
 **ENSIAS · 3 membres · Apache Iceberg + Spark + Kafka + Flink + MongoDB + Streamlit + Airflow**
 
 Le code de ce dépôt prolonge les collecteurs existants de l'équipe, son enrichissement Python historique et le premier patch Iceberg/Flink. Il fournit maintenant **la chaîne batch orchestrée intégralement par Airflow**, une voie streaming supervisée séparément, une évaluation ML indépendante et les contrôles de qualité Bronze/Silver/Gold.
@@ -64,7 +68,7 @@ Flink UI : http://localhost:8081. Pour le rejeu, déclencher le DAG manuel **`ae
 Avec les modèles entraînés, le job Flink actif et le profil streaming démarré, exécuter depuis le venv du projet, hors mode démo, pour le 1er juin 2024.
 
 1. Lancer `python -m scripts.stream_health` pour vérifier les topics, MongoDB et la présence d’un seul job AeroGuard actif.
-2. Lancer `python -m scripts.pipeline replay-weather`. Dans Flink UI, attendre que la jointure ait reçu les 384 observations météo avant d’envoyer les vols. La jointure traite les messages dans l’ordre d’arrivée.
+2. Lancer `python -m scripts.pipeline replay-weather`. Dans Flink UI, attendre que la jointure ait reçu les 384 observations météo avant d’envoyer les vols. La jointure attend jusqu’à 20 s par cellule en cas de météo absente.
 3. Lancer `python -m scripts.pipeline replay-flights` puis attendre la fin du traitement des 600 positions.
 4. Lancer `python -m scripts.check_replay` et ouvrir la carte Streamlit en mode **replay**.
 
