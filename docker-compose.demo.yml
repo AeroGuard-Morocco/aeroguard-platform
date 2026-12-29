@@ -32,7 +32,7 @@ services:
       context: .
       dockerfile: dashboard/Dockerfile
     ports:
-      - "${DASHBOARD_BIND:-127.0.0.1}:8501:8501"
+      - "${DASHBOARD_BIND:-127.0.0.1}:${DEMO_PORT:-8501}:8501"
     environment:
       AEROGUARD_DEMO: "1"
       MONGO_URI: mongodb://mongodb:27017

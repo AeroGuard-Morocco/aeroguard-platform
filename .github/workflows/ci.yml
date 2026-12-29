@@ -27,7 +27,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install pytest==9.0.2 pandas==2.2.3 numpy==1.26.4 \
-            scikit-learn==1.6.1 joblib==1.5.3 pyyaml==6.0.3
+            scikit-learn==1.6.1 joblib==1.5.3 pyyaml==6.0.3 mongomock confluent-kafka -r requirements-dashboard.txt
       - name: Python syntax check
         run: python -m compileall -q airflow dashboard demo lakehouse ml producers replay scripts streaming
       - name: Files, YAML and LFS pointer checks
@@ -35,11 +35,55 @@ jobs:
       - name: Isolated business/ML tests
         run: |
           python -m pytest -q tests/test_iceberg_new_pipeline.py \
-            tests/test_pipeline_orchestration.py tests/test_demo_fixtures.py tests/test_stream_checks.py
+            tests/test_pipeline_orchestration.py tests/test_demo_fixtures.py tests/test_stream_checks.py tests/test_live.py tests/test_features.py tests/test_replay.py \
+            tests/test_ui_professional.py tests/test_professional.py
       - name: Validate Compose files
         run: |
           docker compose -f docker-compose.yml config -q
           docker compose -f docker-compose.demo.yml config -q
+  iceberg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: python -m pip install pyspark==3.5.3 pytest pandas==2.2.3 numpy==1.26.4 pyarrow==17.0.0
+      - run: RUN_ICEBERG_IT=1 python -m pytest -q tests/test_iceberg_spark_integration.py
+  streaming-replay:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Simulated Kafka, Flink and MongoDB replay
+        run: |
+          set -euo pipefail
+          python3 -m scripts.make_demo_inputs
+          docker compose build flink-jobmanager
+          docker compose --profile streaming build mongo-sink
+          docker compose up -d --no-build kafka mongodb flink-jobmanager flink-taskmanager
+          docker compose --profile streaming run --rm --no-deps mongo-sink python -m scripts.create_topics
+          docker compose --profile streaming up -d --no-build mongo-sink
+          curl --fail --retry 12 --retry-connrefused --retry-delay 5 http://localhost:8081/overview
+          docker compose exec -T flink-jobmanager flink run -d -py /opt/flink/usrlib/streaming/flink_job.py
+          replay() {
+            docker compose --profile streaming exec -T -e AEROGUARD_DEMO=1 -e AEROGUARD_REPLAY_LIMIT=36 mongo-sink python -m "$@"
+          }
+          replay scripts.pipeline replay-weather
+          replay scripts.pipeline replay-flights
+          replay scripts.check_replay --wait 150
+      - if: always()
+        run: docker compose --profile streaming stop
   demo-integration:
     runs-on: ubuntu-latest
     needs: tests
@@ -65,4 +109,4 @@ jobs:
         run: docker compose -f docker-compose.demo.yml logs --tail=130
       - name: Clean up
         if: always()
-        run: docker compose -f docker-compose.demo.yml down -v
+        run: docker compose -f docker-compose.demo.yml stop

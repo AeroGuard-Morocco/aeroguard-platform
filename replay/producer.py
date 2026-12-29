@@ -41,7 +41,7 @@ def main():
                 if wait:
                     time.sleep(wait)
             previous_ts = row["event_ts"]
-            row["mode"] = "replay"
+            row["mode"] = "demo" if os.getenv("AEROGUARD_DEMO") == "1" or row.get("source") == "synthetic" else "replay"
             producer.produce("aviation.flights.raw", key=row["icao24"],
                              value=json.dumps(row, allow_nan=False))
             count += 1
@@ -52,7 +52,7 @@ def main():
         raise RuntimeError("Kafka n'a pas acquitte tous les vols")
     print("Observations rejouees:", count)
     if not count:
-        print("Aucun vol ce jour dans le fichier normalise.")
+        raise SystemExit("Aucun vol ce jour dans le fichier normalise.")
 
 
 if __name__ == "__main__":

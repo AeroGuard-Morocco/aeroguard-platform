@@ -17,7 +17,8 @@ def expected_events(path, day, limit):
             row = json.loads(line)
             if datetime.fromtimestamp(row["event_ts"], timezone.utc).date() != day:
                 continue
-            events["replay:" + row["event_id"]] = row
+            mode = "demo" if os.getenv("AEROGUARD_DEMO") == "1" else "replay"
+            events[mode + ":" + row["event_id"]] = row
             count += 1
             if limit and count == limit:
                 break
@@ -25,7 +26,8 @@ def expected_events(path, day, limit):
 
 
 def inspect(db, events):
-    query = {"mode": "replay", "_id": {"$in": list(events)}}
+    mode = next(iter(events), "replay:").split(":")[0]
+    query = {"mode": mode, "_id": {"$in": list(events)}}
     history = {r["_id"]: r for r in db.positions_history.find(query)}
     alerts = {key for key, row in history.items() if row.get("alert_flag")}
     predictions = {key for key, row in history.items()
@@ -33,10 +35,10 @@ def inspect(db, events):
                    or row.get("predicted_velocity_mps") is not None}
     latest = {}
     for row in events.values():
-        key = "replay:" + row["icao24"]
+        key = mode + ":" + row["icao24"]
         latest[key] = max(row["event_ts"], latest.get(key, 0))
     current = {r["_id"]: r["event_ts"] for r in db.positions_current.find(
-        {"mode": "replay", "_id": {"$in": list(latest)}})}
+        {"mode": mode, "_id": {"$in": list(latest)}})}
     errors = {
         "missing_history": len(events.keys() - history.keys()),
         "wrong_position": sum(any(row[field] != events[key][field]

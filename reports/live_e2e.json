@@ -1,0 +1,43 @@
+{
+  "utc": "2026-12-28T23:38:51+00:00",
+  "errors": [],
+  "dashboard": true,
+  "http_ok": true,
+  "window_end_utc": "2026-12-28T23:38:56+00:00",
+  "live_sample": {
+    "weather.hourly.raw": 80,
+    "aviation.flights.raw": 202,
+    "aviation.flights.scored": 308
+  },
+  "running": 1,
+  "recent": 7,
+  "latest_ts": 1798501124,
+  "latest_utc": "2026-12-28T23:38:44+00:00",
+  "latest_age_s": 12,
+  "positions_history": 31,
+  "alerts": 0,
+  "predictions": 27,
+  "models": [
+    "ready"
+  ],
+  "matched": 7,
+  "expected_version": "iceberg-ml-20261228T223015Z",
+  "matched_event_ids": [
+    "2f6f683744d76ae3acc5957be6b8f0fd8a2559ce653d0975564ccd154434f658",
+    "3ed1df8a3054204c82dd796d4a09a532157702c50d65dfc7effcc4c60e21e18d",
+    "44888d72292f73aa4eff24a22f0152b57ae9c3f8662c077ad8fa22eae14315c7",
+    "8cb070090f8de3626da4b2fed3f0c6e410a8bab108a64ba3acebddbc257a01fd",
+    "abf0e773b99ce8786282e53e631b7354b26dc6ad6888acbc214f14369fc04949",
+    "c008f2190b233be39e14c080de168251eafeb936d0a431cfca581146728c2578",
+    "d574a3c2208b3b6be9cacbde6b4d8db04ca82785e2b6285c93ef5e112ec92c60"
+  ],
+  "ml": "PASS",
+  "prediction_example": {
+    "predicted_altitude_m": 11180.029931746032,
+    "predicted_velocity_mps": 227.36188622639733,
+    "event_id": "2f6f683744d76ae3acc5957be6b8f0fd8a2559ce653d0975564ccd154434f658",
+    "prediction_horizon_s": 60
+  },
+  "kpi_match": true,
+  "result": "PASS"
+}

@@ -24,7 +24,8 @@ def main():
         if actual:
             print(json.dumps(actual, ensure_ascii=False))
 
-    app.radio[1].set_value("replay").run()
+    app.radio[0].set_value("replay").run()
+    app.switch_page("views/flights.py").run()
     with MongoClient(os.getenv("MONGO_URI", "mongodb://localhost:27018"),
                      serverSelectionTimeoutMS=5000) as client:
         db = client[os.getenv("MONGO_DATABASE", "aeroguard_morocco")]
@@ -34,27 +35,27 @@ def main():
         if not rows:
             raise ValueError("Aucun avion en mode replay")
         check({
-            "Avions affiches": str(len(rows)),
-            "Alertes enregistrees": str(db.alerts.count_documents(query)),
-            "Predictions disponibles": str(db.predictions.count_documents(query)),
-            "Meteo altitude associee": f"{sum(bool(r.get('weather_upper_match')) for r in rows)/len(rows):.1%}",
+            "Avions affichés": str(len(rows)),
+            "Alertes enregistrées": str(db.alerts.count_documents(query)),
+            "Prédictions disponibles": str(db.predictions.count_documents(query)),
+            "Météo en altitude": f"{sum(bool(r.get('weather_upper_match')) for r in rows)/len(rows):.1%}",
         })
 
-    app.radio[0].set_value("KPI historiques Gold").run()
+    app.switch_page("views/historical.py").run()
     gold = pd.read_parquet(ROOT / "data/gold_exports/ml_features",
                            columns=["event_date", "weather_surface_match", "weather_upper_match"])
     check({
-        "Positions echantillonnees": f"{len(gold):,}".replace(",", " "),
-        "Journees echantillonnees": str(gold.event_date.nunique()),
-        "Couverture meteo sol": f"{gold.weather_surface_match.fillna(False).mean():.1%}",
-        "Couverture meteo croisiere": f"{gold.weather_upper_match.fillna(False).mean():.1%}",
+        "Positions échantillonnées": f"{len(gold):,}".replace(",", " "),
+        "Journées échantillonnées": str(gold.event_date.nunique()),
+        "Couverture météo au sol": f"{gold.weather_surface_match.fillna(False).mean():.1%}",
+        "Couverture en altitude": f"{gold.weather_upper_match.fillna(False).mean():.1%}",
     })
-    app.radio[0].set_value("Machine Learning").run()
+    app.switch_page("views/predictions.py").run()
     check({})
     metrics = json.loads((ROOT / "reports/iceberg_ml_metrics.json").read_text())
     if not app.json or json.loads(app.json[0].value) != metrics["common_cohort"]:
         raise ValueError("La cohorte ML affichée ne correspond pas au rapport Iceberg")
-    app.radio[0].set_value("Orchestration et qualite").run()
+    app.switch_page("views/monitoring.py").run()
     check({})
     if not app.success or len([e for e in app.expander if e.label.endswith(": OK")]) != 4:
         raise ValueError("Manifeste ou contrôles qualité absents")

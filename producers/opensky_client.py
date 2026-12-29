@@ -47,6 +47,28 @@ def get_token():
 
 
 def get_flights():
+    global token
+    for attempt in range(3):
+        try:
+            return _fetch()
+        except requests.HTTPError as error:
+            status = error.response.status_code
+            if status == 401 and attempt == 0:
+                token = None
+                continue
+            if status == 429:
+                delay = error.response.headers.get("Retry-After", "")
+                time.sleep(max(120, int(delay) if delay.isdigit() else 900))
+                raise
+            if status < 500 or attempt == 2:
+                raise
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
+
+
+def _fetch():
 
     response = requests.get(
         API,
@@ -68,7 +90,7 @@ def get_flights():
 
     for s in response.json().get("states") or []:
 
-        if s[3] is None or s[5] is None or s[6] is None:
+        if len(s) < 17 or not s[0] or s[3] is None or s[5] is None or s[6] is None:
             continue
 
         event_id = hashlib.sha256(

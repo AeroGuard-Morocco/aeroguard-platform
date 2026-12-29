@@ -17,34 +17,61 @@ def running_aeroguard_jobs(jobs):
             and job.get("name") == "AeroGuard Kafka-Weather-ML-Flink"]
 
 
+def topic_activity(messages, now):
+    stats = {}
+    for topic in sorted(REQUIRED_TOPICS):
+        field = "fetched_ts" if topic == "weather.hourly.raw" else "event_ts"
+        source = "open_meteo" if field == "fetched_ts" else "opensky"
+        stamps = [r[field] for r in messages.get(topic, []) if r.get("mode") == "live"
+                  and r.get("source") == source and isinstance(r.get(field), int) and 0 < r[field] <= now]
+        stats[topic] = {"sample_count": len(stamps), "latest_ts": max(stamps, default=None),
+                        "recent": sum(now - t <= (3600 if field == "fetched_ts" else 600) for t in stamps)}
+    return stats
+
+
 def health(flink_rest, kafka_servers, mongo_uri, database):
     import requests
     from confluent_kafka.admin import AdminClient
     from pymongo import MongoClient
-    kafka = AdminClient({"bootstrap.servers": kafka_servers})
-    topics = set(kafka.list_topics(timeout=8).topics)
-    missing = REQUIRED_TOPICS - topics
-    with MongoClient(mongo_uri, serverSelectionTimeoutMS=5000) as client:
-        client.admin.command("ping")
-        db = client[database]
-        mongodb_counts = {name: db[name].estimated_document_count(maxTimeMS=5000)
-                          for name in ("positions_current", "positions_history", "alerts", "predictions")}
-    resp = requests.get(flink_rest.rstrip("/") + "/jobs/overview", timeout=8)
-    resp.raise_for_status()
-    jobs = resp.json().get("jobs", [])
-    running = [j for j in jobs if j.get("state") == "RUNNING"]
-    active = running_aeroguard_jobs(running)
-    return {
-        "checked_utc": datetime.now(timezone.utc).isoformat(),
-        "kafka_ok": not missing,
-        "missing_topics": sorted(missing),
-        "mongo_ok": True,
-        "mongodb_document_counts": mongodb_counts,
-        "flink_running_jobs": len(running),
-        "flink_job_names": [j.get("name") for j in running],
-        "aeroguard_running_jobs": len(active),
-        "passed": not missing and len(active) == 1,
-    }
+    from dashboard.freshness import selection
+    from scripts.kafka_sample import sample
+
+    now = datetime.now(timezone.utc)
+    result = {"checked_utc": now.isoformat(), "kafka_ok": False, "mongo_ok": False,
+              "aeroguard_running_jobs": None, "errors": {}}
+    try:
+        meta = AdminClient({"bootstrap.servers": kafka_servers}).list_topics(timeout=8).topics
+        missing = sorted(t for t in REQUIRED_TOPICS if t not in meta or meta[t].error)
+        result.update(kafka_ok=not missing, missing_topics=missing)
+        if not missing:
+            result["topics"] = topic_activity(sample(kafka_servers), int(now.timestamp()))
+            result["messages_recent"] = all(s["recent"] for s in result["topics"].values())
+    except Exception as exc:
+        result["errors"]["Kafka"] = type(exc).__name__
+    try:
+        with MongoClient(mongo_uri, serverSelectionTimeoutMS=4000, socketTimeoutMS=5000) as client:
+            client.admin.command("ping")
+            db = client[database]
+            names = ("positions_current", "positions_history", "alerts", "predictions")
+            result["mongo_ok"] = True
+            result["mongodb_document_counts"] = {k: db[k].estimated_document_count(maxTimeMS=4000) for k in names}
+            query = selection("live", int(now.timestamp()))
+            result["live_counts"] = {k: db[k].count_documents(query, maxTimeMS=4000) for k in names}
+    except Exception as exc:
+        result["errors"]["MongoDB"] = type(exc).__name__
+    try:
+        response = requests.get(flink_rest.rstrip("/") + "/jobs/overview", timeout=6)
+        response.raise_for_status()
+        jobs = response.json()["jobs"]
+        running = [j for j in jobs if j.get("state") == "RUNNING"]
+        result.update(flink_running_jobs=len(running), flink_job_names=[j["name"] for j in running],
+                      aeroguard_running_jobs=len(running_aeroguard_jobs(jobs)))
+    except Exception as exc:
+        result["errors"]["Flink"] = type(exc).__name__
+    # Infrastructure readiness is also used before a replay with no live messages.
+    result["passed"] = (result["kafka_ok"] and result["mongo_ok"] and not result["errors"]
+                        and result["aeroguard_running_jobs"] == 1)
+    return result
 
 
 def main():
@@ -55,7 +82,11 @@ def main():
     cli.add_argument("--database", default=os.getenv("MONGO_DATABASE", "aeroguard_morocco"))
     cli.add_argument("--report", type=Path, default=Path("reports/stream_health.json"))
     args = cli.parse_args()
-    result = health(args.flink, args.kafka, args.mongo, args.database)
+    try:
+        result = health(args.flink, args.kafka, args.mongo, args.database)
+    except Exception as exc:
+        result = {"checked_utc": datetime.now(timezone.utc).isoformat(),
+                  "passed": False, "error": type(exc).__name__}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))

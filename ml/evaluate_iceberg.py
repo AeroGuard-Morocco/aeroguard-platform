@@ -53,6 +53,8 @@ def evaluate(input_path: Path, model_dir: Path, max_rows: int) -> dict:
     output = {
         "model_version": manifest.get("model_version"),
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "missing_sample": df.isna().sum().to_dict(),
+        "horizon_s": 60,
         "gold_rows": total, "common_test_rows": len(test),
         "test_dates": sorted(map(str, test["event_date"].unique())),
         "anomaly": {}, "regression": {},
@@ -83,7 +85,7 @@ def evaluate(input_path: Path, model_dir: Path, max_rows: int) -> dict:
                 output["regression"][target_type][letter] = {"status": "not_trained"}
                 continue
             info = manifest["models"][model_key]
-            valid = keep_complete(test[test["horizon_s"].between(45, 180)], info["features"] + [target])
+            valid = keep_complete(test[test["horizon_s"].eq(60)], info["features"] + [target])
             if len(valid) < 2:
                 output["regression"][target_type][letter] = {"status": "insufficient_test_rows"}
                 continue
@@ -116,6 +118,33 @@ def main():
     result = evaluate(args.input, args.models, args.max_rows)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    if args.models.resolve() == (ROOT / "ml/models").resolve():
+        final = ROOT / "reports/ml_evaluation_final"
+        final.with_suffix(".json").write_bytes(args.output.read_bytes())
+        lines = ["# Évaluation à 60 s", "", result["model_version"], "",
+                 f"{result['gold_rows']} lignes Gold, {result['common_test_rows']} observations dans la cohorte test commune.",
+                 "Les erreurs portent sur les variations à 60 s. La persistance prédit une variation nulle.",
+                 "", "| Variation | Variante | Effectif | MAE | RMSE | R² | RMSE persistance | Gain RMSE |",
+                 "|---|---|---:|---:|---:|---:|---:|---:|"]
+        for target, variants in result["regression"].items():
+            unit = "m" if target == "altitude" else "m/s"
+            for letter, details in variants.items():
+                if details["status"] != "evaluated":
+                    lines.append(f"| {target} | {letter} | {details['status']} |")
+                    continue
+                metric = details["prediction_delta"]
+                baseline = details["persistence_delta"]["rmse"]
+                gain = details["rmse_gain_vs_persistence_pct"]
+                gain_text = f"{gain:.2f} %" if gain is not None else "indéfini"
+                lines.append(f"| {target} ({unit}) | {letter} | {details['n']} | {metric['mae']:.3f} | "
+                             f"{metric['rmse']:.3f} | {metric['r2']:.3f} | {baseline:.3f} | {gain_text} |")
+        lines.extend(["", "## Isolation Forest", "", result["caution"], ""])
+        for variant in ("A", "B"):
+            stat = result["anomaly"][variant]
+            lines.append(f"- {variant} signale {stat['flag_count']} observations sur {stat['n']} ({stat['flag_rate']:.2%}).")
+        lines.extend(["", "## Valeurs absentes dans l’échantillon Gold", ""])
+        lines.extend(f"- {key} — {count}" for key, count in result["missing_sample"].items() if count)
+        final.with_suffix(".md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("EVALUATION_HOLDOUT_OK:", args.output)
     for typ, v in result["regression"].items():
         for variant, details in v.items():

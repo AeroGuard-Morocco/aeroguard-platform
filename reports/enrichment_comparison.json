@@ -1,0 +1,14 @@
+{
+  "sample": 1089,
+  "matched": 1089,
+  "differences": {
+    "grid_id": 0,
+    "weather_hour": 0,
+    "weather_surface_match": 0,
+    "weather_upper_match": 0,
+    "temperature_2m": 0,
+    "wind_speed_10m": 0,
+    "temperature_250hPa": 0,
+    "wind_speed_250hPa": 0
+  }
+}

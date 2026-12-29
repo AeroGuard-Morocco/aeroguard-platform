@@ -193,7 +193,7 @@ def normalize_flights(spark, bounds):
          .when(aircraft.getField("alt_baro").cast("double").isNotNull(), False)
          .otherwise(F.lit(None).cast("boolean")).alias("on_ground"),
         F.col("snapshot_ts"), aircraft.getField("seen_pos").alias("position_age_s"),
-        F.lit("synthetic" if os.getenv("AEROGUARD_DEMO") == "1" else "adsbexchange").alias("source"), F.lit("replay").alias("mode"),
+        F.lit("synthetic" if os.getenv("AEROGUARD_DEMO") == "1" else "adsbexchange").alias("source"), F.lit("demo" if os.getenv("AEROGUARD_DEMO") == "1" else "replay").alias("mode"),
     )
     nb = bronze.where("record_format = 'normalized_fallback'").withColumn("obj", F.from_json("raw_payload", FLIGHT_NORMALIZED))
     normalized = nb.select(*[
@@ -206,6 +206,8 @@ def normalize_flights(spark, bounds):
     invalid = (
         F.col("event_id").isNull() | (F.col("event_ts") <= 0) |
         (~F.col("icao24").rlike("^[0-9a-f]{6}$")) |
+        (F.col("velocity_mps").isNotNull() & ~F.col("velocity_mps").between(0, 600)) |
+        (F.col("altitude_m").isNotNull() & ~F.col("altitude_m").between(-1000, 30000)) |
         F.col("latitude").isNull() | F.col("longitude").isNull() |
         (~F.col("latitude").between(south, north - 1e-10)) |
         (~F.col("longitude").between(west, east - 1e-10)) |
@@ -213,7 +215,7 @@ def normalize_flights(spark, bounds):
          (~F.col("position_age_s").between(0, 60)))
     )
     invalid = F.coalesce(invalid, F.lit(True))
-    write_iceberg(spark, combined.where(invalid).withColumn("dq_reason", F.lit("invalid_id_ts_coords_or_age")),
+    write_iceberg(spark, combined.where(invalid).withColumn("dq_reason", F.lit("invalid_id_ts_coords_age_speed_or_altitude")),
                   "ag.silver.aviation_rejected")
     good = (combined.where(~invalid)
             .dropDuplicates(["source", "event_id"])
@@ -321,6 +323,9 @@ def gold_tables(spark, export_root):
     hourly = f.groupBy("event_date", "hour_utc", "grid_id", "mode").agg(
         F.count("*").alias("positions"), F.countDistinct("icao24").alias("aircraft_distinct"),
         F.avg("altitude_m").alias("avg_altitude_m"),
+        F.avg("vertical_rate_mps").alias("avg_vertical_rate_mps"),
+        F.sum(F.when(F.col("altitude_m") >= 7000, 1).otherwise(0)).alias("positions_ge_7000m"),
+        F.sum(F.when(F.col("altitude_m") < 7000, 1).otherwise(0)).alias("positions_lt_7000m"),
         F.avg("velocity_mps").alias("avg_velocity_mps"),
         F.avg("wind_at_altitude").alias("avg_wind_at_altitude_mps"),
         F.avg(F.col("weather_surface_match").cast("double")).alias("weather_surface_coverage"),
@@ -330,6 +335,9 @@ def gold_tables(spark, export_root):
     daily = f.groupBy("event_date", "mode").agg(
         F.count("*").alias("positions"), F.countDistinct("icao24").alias("aircraft_distinct"),
         F.avg("altitude_m").alias("avg_altitude_m"),
+        F.avg("vertical_rate_mps").alias("avg_vertical_rate_mps"),
+        F.sum(F.when(F.col("altitude_m") >= 7000, 1).otherwise(0)).alias("positions_ge_7000m"),
+        F.sum(F.when(F.col("altitude_m") < 7000, 1).otherwise(0)).alias("positions_lt_7000m"),
         F.avg("velocity_mps").alias("avg_velocity_mps"),
         F.avg(F.col("weather_surface_match").cast("double")).alias("weather_surface_coverage"),
         F.avg(F.col("weather_upper_match").cast("double")).alias("weather_upper_coverage"),

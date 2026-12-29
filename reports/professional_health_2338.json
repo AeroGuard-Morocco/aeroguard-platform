@@ -1,0 +1,43 @@
+{
+  "checked_utc": "2026-12-28T23:38:49.426495+00:00",
+  "kafka_ok": true,
+  "mongo_ok": true,
+  "aeroguard_running_jobs": 1,
+  "errors": {},
+  "missing_topics": [],
+  "topics": {
+    "aviation.flights.raw": {
+      "sample_count": 195,
+      "latest_ts": 1798501004,
+      "recent": 26
+    },
+    "aviation.flights.scored": {
+      "sample_count": 302,
+      "latest_ts": 1798501004,
+      "recent": 25
+    },
+    "weather.hourly.raw": {
+      "sample_count": 80,
+      "latest_ts": 1798500597,
+      "recent": 64
+    }
+  },
+  "messages_recent": true,
+  "mongodb_document_counts": {
+    "positions_current": 54,
+    "positions_history": 210,
+    "alerts": 17,
+    "predictions": 151
+  },
+  "live_counts": {
+    "positions_current": 6,
+    "positions_history": 25,
+    "alerts": 0,
+    "predictions": 22
+  },
+  "flink_running_jobs": 1,
+  "flink_job_names": [
+    "AeroGuard Kafka-Weather-ML-Flink"
+  ],
+  "passed": true
+}

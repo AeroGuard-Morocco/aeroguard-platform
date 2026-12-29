@@ -2,7 +2,7 @@
 
 Model A: aviation only. Model B: aviation+weather. Same training/testing rows.
 Isolation Forest scores are NOT accident probabilities. RandomForest predicts
-altitude/speed deltas at a configurable horizon; never use target columns as
+altitude/speed deltas at 60 seconds; never use target columns as
 features. Date-based splits prevent neighboring samples leaking to test.
 
 Run after: python -m lakehouse.medallion --step all
@@ -70,7 +70,12 @@ def chronological_split(data: pd.DataFrame):
     train_end = max(1, int(len(days) * .6))
     val_end = min(len(days) - 1, max(train_end + 1, int(len(days) * .8)))
     train, val, test = days[:train_end], days[train_end:val_end], days[val_end:]
-    return [data[data["event_date"].isin(d)].copy() for d in (train, val, test)]
+    parts = [data[data["event_date"].isin(d)].copy() for d in (train, val, test)]
+    for part in parts:
+        if "horizon_s" in part:
+            crosses_midnight = part.event_ts.mod(86400) + part.horizon_s >= 86400
+            part.loc[crosses_midnight, "horizon_s"] = np.nan
+    return parts
 
 
 def metrics(y, pred):
@@ -104,11 +109,12 @@ def main(argv=None):
     a.models.mkdir(parents=True, exist_ok=True)
     a.report.parent.mkdir(parents=True, exist_ok=True)
     version = datetime.now(timezone.utc).strftime("iceberg-ml-%Y%m%dT%H%M%SZ")
-    bundle = {"model_version": version, "created_at": datetime.now(timezone.utc).isoformat(),
+    import sklearn
+    bundle = {"sklearn_version": sklearn.__version__, "horizon_s": 60, "model_version": version, "created_at": datetime.now(timezone.utc).isoformat(),
               "model_type": "experimental_anomaly_and_next_position",
               "note": "scores non probabilities; data available only on sample days",
               "models": {}, "weather_features": WEATHER_FEATURES}
-    report = {"rows_in_gold": total, "sample_rows": len(df),
+    report = {"model_version": version, "rows_in_gold": total, "sample_rows": len(df),
               "common_cohort": {"train": len(tr), "validation": len(va), "test": len(te)},
               "splits_days": {"train": sorted(map(str, tr["event_date"].unique())),
                               "validation": sorted(map(str, va["event_date"].unique())),
@@ -128,14 +134,14 @@ def main(argv=None):
             "test_flag_rate": float(np.mean(score > threshold)), "threshold": threshold,
             "score_median": float(np.median(score)),
         }
-    # Regression only on rows with a real next observation within 45-180s.
+    # Regression only on rows with a real next observation within 60s.
     targets = {"altitude": "altitude_next_delta_m", "velocity": "speed_next_delta_mps"}
     for task, target in targets.items():
         report["regression"][task] = {}
         for name, feature_set in {"A": SIGNED_KINEMATIC_FEATURES,
                                   "B": SIGNED_KINEMATIC_FEATURES + WEATHER_FEATURES}.items():
             features = feature_set + ["horizon_s"]
-            groups = [keep_complete(d[d["horizon_s"].between(45, 180)], features + [target])
+            groups = [keep_complete(d[d["horizon_s"].eq(60)], features + [target])
                       for d in (tr, va, te)]
             train, valid, test = groups
             if len(train) < a.min_train or len(test) < 10:
@@ -153,7 +159,8 @@ def main(argv=None):
                 "sha256": hashlib.sha256((a.models/filename).read_bytes()).hexdigest(),
             }
             report["regression"][task][name] = {
-                "rows_train": len(train), "rows_test": len(test),
+                "rows_train": len(train), "rows_validation": len(valid), "rows_test": len(test),
+                "validation_delta": metrics(valid[target], model.predict(valid[features])) if len(valid) else None,
                 "metrics_delta": metrics(test[target], pred),
                 "baseline_persistence_delta": metrics(test[target], baseline),
             }

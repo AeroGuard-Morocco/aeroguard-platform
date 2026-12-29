@@ -84,7 +84,7 @@ def test_model_inference_with_dummy_estimators(tmp_path):
         def predict(self, frame):
             return [40.0]
     model = ModelBundle(tmp_path)
-    model.config = {"model_version": "unit-test", "models": {
+    model.config = {"horizon_s": 60, "model_version": "unit-test", "models": {
         "isoforest_A": {"features": ["altitude_m", "abs_vertical_rate_mps"], "threshold": .5},
         "rf_altitude_A": {"features": ["altitude_m", "horizon_s"]},
         "isoforest_B": {"features": ["altitude_m", "abs_vertical_rate_mps", "wind_speed_250hPa"], "threshold": .1},
@@ -93,6 +93,9 @@ def test_model_inference_with_dummy_estimators(tmp_path):
     obs = enrich_event(flight(geo_altitude_m=3000), weather())
     r = score_flight(obs, flight(event_ts=1717243140), model)
     assert r["model_variant"] == "A"  # altitude incompatible with 250 hPa
+    assert r["altitude_variant"] == "A"
+    assert r["velocity_variant"] is None
+    assert r["anomaly_threshold"] == .5
     assert r["anomaly_flag"] is True
     assert r["predicted_altitude_m"] == 10708.0
     assert r["alert_type"] == "ML_STATISTICAL_OUTLIER"

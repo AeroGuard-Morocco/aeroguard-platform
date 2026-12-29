@@ -26,6 +26,7 @@ def create_spark(app_name="AeroGuard-Iceberg", warehouse=None):
         .config("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "3g"))
         .config("spark.sql.shuffle.partitions", os.getenv("SPARK_SHUFFLE_PARTITIONS", "4"))
         .config("spark.sql.session.timeZone", "UTC")
+        .config("spark.jars.repositories", "https://repo.maven.apache.org/maven2")
         .config("spark.jars.packages", ICEBERG_PACKAGE)
         .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
         .config("spark.sql.catalog.ag", "org.apache.iceberg.spark.SparkCatalog")

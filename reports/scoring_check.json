@@ -1,0 +1,16 @@
+{
+  "mode": "historical_holdout",
+  "version": "iceberg-ml-20261228T223015Z",
+  "results": {
+    "B": {
+      "predicted_altitude_m": 10528.302861928812,
+      "predicted_velocity_mps": 233.04765920205497,
+      "anomaly_score": 0.4437428567455428
+    },
+    "A": {
+      "predicted_altitude_m": 11882.584918350169,
+      "predicted_velocity_mps": 229.428759580688,
+      "anomaly_score": 0.3740218454447211
+    }
+  }
+}

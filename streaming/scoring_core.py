@@ -107,15 +107,23 @@ class ModelBundle:
             return
         import joblib
         self.config = json.loads(manifest.read_text(encoding="utf-8"))
+        import sklearn
+        if self.config.get("sklearn_version") != sklearn.__version__:
+            raise ValueError("Version scikit-learn incompatible")
         for name, record in self.config.get("models", {}).items():
             path = self.directory / Path(record["file"]).name
             actual = hashlib.sha256(path.read_bytes()).hexdigest()
             if actual != record.get("sha256"):
                 raise ValueError(f"Signature SHA-256 du modele incoherente: {name}")
             # Ne jamais charger un joblib provenant d'un depot non fiable.
-            self.models[name] = joblib.load(path)
+            model = joblib.load(path)
+            if list(model.feature_names_in_) != record["features"]:
+                raise ValueError(f"Features incompatibles: {name}")
+            self.models[name] = model
 
     def infer(self, r, horizon_s=60):
+        if self.models and horizon_s != self.config["horizon_s"]:
+            raise ValueError("Horizon incompatible")
         r["model_version"] = self.config.get("model_version")
         r["model_status"] = "ready" if self.models else "not_trained"
         r["anomaly_score"] = None
@@ -124,6 +132,12 @@ class ModelBundle:
         r["predicted_altitude_m"] = None
         r["predicted_velocity_mps"] = None
         r["prediction_horizon_s"] = horizon_s
+        r["altitude_variant"] = r["velocity_variant"] = None
+        r["anomaly_threshold"] = None
+        r["missing_features"] = sorted({
+            field for info in self.config.get("models", {}).values()
+            for field in info["features"] if field != "horizon_s" and not valid_number(r.get(field))
+        })
         def usable(features):
             return all(valid_number(r.get(k)) for k in features)
         # Model B if all meteo features exist, A otherwise.
@@ -135,6 +149,7 @@ class ModelBundle:
                 score = float(-self.models[f"isoforest_{letter}"].score_samples(frame)[0])
                 r["anomaly_score"] = score
                 r["anomaly_flag"] = bool(score > info["threshold"])
+                r["anomaly_threshold"] = info["threshold"]
                 r["model_variant"] = letter
                 break
         for kind, value_field, target_field in (("altitude", "altitude_m", "predicted_altitude_m"),
@@ -149,6 +164,7 @@ class ModelBundle:
                     pred = float(self.models[name].predict(
                         pd.DataFrame([{c: with_horizon[c] for c in info["features"]}]))[0])
                     r[target_field] = float(r[value_field] + pred)
+                    r[kind + "_variant"] = letter
                     break
         return r
 

@@ -6,6 +6,7 @@ COPY requirements-dashboard.txt /tmp/requirements-dashboard.txt
 RUN pip install --no-cache-dir -r /tmp/requirements-dashboard.txt \
     && groupadd --gid 10001 aeroguard && useradd -m -u 10001 -g 10001 aeroguard
 COPY --chown=aeroguard:aeroguard dashboard/ dashboard/
+COPY --chown=aeroguard:aeroguard .streamlit/config.toml .streamlit/config.toml
 COPY --chown=aeroguard:aeroguard demo/ demo/
 RUN mkdir -p data/demo_gold_exports reports ml/demo_models \
     && chown -R aeroguard:aeroguard /opt/aeroguard

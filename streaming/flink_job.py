@@ -3,7 +3,7 @@
 Start: docker compose exec flink-jobmanager flink run -py /opt/flink/usrlib/streaming/flink_job.py
 
 Run weather producers BEFORE flight producers in replay, because this is a
-processing-time keyed join (no retroactive correction for late weather).
+cell/hour join with bounded processing-time grace and no retroactive correction.
 """
 from __future__ import annotations
 
@@ -17,21 +17,22 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from streaming.scoring_core import ModelBundle, enrich_event, grid_id, score_flight, utc_hour
+from streaming.contracts import valid_input
 
 
 def flight_key(raw):
     x = json.loads(raw)
-    return f"{x.get('mode', 'live')}:{grid_id(x['latitude'],x['longitude'])}"
+    return f"{x['mode']}:{grid_id(x['latitude'],x['longitude'])}"
 
 
 def weather_key(raw):
     x = json.loads(raw)
-    return f"{x.get('mode', 'live')}:{x['grid_id']}"
+    return f"{x['mode']}:{x['grid_id']}"
 
 
 def plane_key(raw):
     x = json.loads(raw)
-    return f"{x.get('mode', 'live')}:{x['icao24']}"
+    return f"{x['mode']}:{x['icao24']}"
 
 
 def main():
@@ -45,7 +46,7 @@ def main():
         KafkaRecordSerializationSchema, DeliveryGuarantee,
     )
     from pyflink.datastream.functions import KeyedCoProcessFunction, KeyedProcessFunction
-    from pyflink.datastream.state import MapStateDescriptor, ValueStateDescriptor, StateTtlConfig
+    from pyflink.datastream.state import ListStateDescriptor, MapStateDescriptor, ValueStateDescriptor, StateTtlConfig
 
     class WeatherJoin(KeyedCoProcessFunction):
         def open(self, runtime_context):
@@ -53,12 +54,35 @@ def main():
             desc.enable_time_to_live(StateTtlConfig.new_builder(
                 Time.hours(int(os.getenv("FLINK_WEATHER_TTL_HOURS", "48")))).build())
             self.hours = runtime_context.get_map_state(desc)
+            self.pending = runtime_context.get_list_state(ListStateDescriptor("waiting", Types.STRING()))
+            self.deadline = runtime_context.get_state(ValueStateDescriptor("release", Types.LONG()))
+            self.grace = max(0, int(os.getenv("FLINK_WEATHER_GRACE_MS", "20000")))
+
+        def on_timer(self, timestamp, ctx):
+            for raw in self.pending.get():
+                x = json.loads(raw)
+                value = self.hours.get(utc_hour(x["event_ts"]))
+                yield json.dumps(enrich_event(x, json.loads(value) if value else None), allow_nan=False)
+            self.pending.clear()
+            self.deadline.clear()
 
         def process_element1(self, raw_flight, ctx):
             try:
                 x = json.loads(raw_flight)
+                if x["mode"] == "live" and x.get("source") != "opensky":
+                    raise ValueError("Invalid live source")
                 hour = utc_hour(x["event_ts"])
                 value = self.hours.get(hour)
+                # Preserve arrival order for the whole cell while waiting.
+                deadline = self.deadline.value()
+                if self.grace and (not value or deadline is not None):
+                    if deadline is None:
+                        timers = ctx.timer_service()
+                        deadline = timers.current_processing_time() + self.grace
+                        self.deadline.update(deadline)
+                        timers.register_processing_time_timer(deadline)
+                    self.pending.add(raw_flight)
+                    return
                 meteo = json.loads(value) if value else None
                 yield json.dumps(enrich_event(x, meteo), allow_nan=False)
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
@@ -67,6 +91,8 @@ def main():
         def process_element2(self, raw_weather, ctx):
             try:
                 row = json.loads(raw_weather)
+                if row["mode"] == "live" and row.get("source") != "open_meteo":
+                    raise ValueError("Invalid live weather")
                 hour = row["weather_hour"][:13]
                 self.hours.put(hour, json.dumps(row, allow_nan=False))
             except (KeyError, TypeError, ValueError) as exc:
@@ -119,8 +145,9 @@ def main():
         return env.from_source(src, WatermarkStrategy.no_watermarks(), topic,
                                type_info=Types.STRING())
 
-    flight_stream = source("aviation.flights.raw", "aeroguard-flink-flights-v1")
-    weather_stream = source("weather.hourly.raw", "aeroguard-flink-weather-v1")
+    flight_stream = source("aviation.flights.raw", "aeroguard-flink-flights-v1").filter(valid_input)
+    weather_stream = source("weather.hourly.raw", "aeroguard-flink-weather-v1").filter(
+        lambda raw: valid_input(raw, weather=True))
     joined = (flight_stream.connect(weather_stream)
               .key_by(flight_key, weather_key, key_type=Types.STRING())
               .process(WeatherJoin(), output_type=Types.STRING()))
