@@ -1,0 +1,14 @@
+# Combine with docker-compose.yml and a fresh project name. No host ports.
+services:
+  kafka:
+    ports: !reset []
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
+  mongodb:
+    ports: !reset []
+  flink-jobmanager:
+    ports: !reset []
+  mongo-sink:
+    environment:
+      MONGO_DATABASE: aeroguard_benchmark
+      AEROGUARD_BENCHMARK: "1"

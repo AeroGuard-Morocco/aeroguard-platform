@@ -10,6 +10,7 @@ import pytest
 def test_history_dashboard(monkeypatch):
     from pymongo import MongoClient
     from streamlit.testing.v1 import AppTest
+    from scripts.check_replay import inspect
     from streaming.mongo_sink import store_record
     from streaming.scoring_core import enrich_event, grid_id, score_flight, utc_hour
 
@@ -28,9 +29,11 @@ def test_history_dashboard(monkeypatch):
                 record = score_flight(enrich_event(x, weather.get(key)), previous.get(x["icao24"]))
                 previous[x["icao24"]] = x
                 store_record(db, record)
-        keys = ["replay:" + x["event_id"] for x in rows]
-        assert db.positions_history.count_documents({"_id": {"$in": keys}}) == len(set(keys))
-        assert db.positions_history.count_documents({"weather_surface_match": True}) > 0
+        events = {"replay:" + x["event_id"]: x for x in rows}
+        result = inspect(db, events)
+        assert result["passed"], result
+        assert result["history"] == len(events)
+        assert result["weather_matches"] > 0
         app = AppTest.from_file("dashboard/app.py", default_timeout=40).run()
         assert not app.exception and not app.dataframe
         app.radio[0].set_value("replay").run()
