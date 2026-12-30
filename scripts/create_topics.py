@@ -7,7 +7,11 @@ TOPICS = ("aviation.flights.raw", "weather.hourly.raw", "aviation.flights.scored
 
 
 def main():
-    admin = AdminClient({"bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")})
+    broker = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    config = {"bootstrap.servers": broker}
+    if broker == "127.0.0.1:9092":
+        config["broker.address.family"] = "v4"
+    admin = AdminClient(config)
     topics = None
     for attempt in range(1, 16):
         try:

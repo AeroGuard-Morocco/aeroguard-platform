@@ -2,6 +2,8 @@
 
 **Professional Edition** · [Démarrer les deux interfaces](docs/DEMARRAGE_APPLICATION.md) · [Parcours des sept pages](docs/INTERFACE_PROFESSIONNELLE.md) · [Validation et mesures](reports/VALIDATION_PROFESSIONAL_EDITION.md)
 
+**Streaming sur macOS** · [Démarrage et contrôles](docs/DEMARRAGE_APPLICATION.md#tester-le-streaming-réel-sous-macos) · [Reprise Flink](reports/VALIDATION_STREAMING_MACOS.md) · [Test de charge sur historique](reports/CHARGE_REPLAY_MACOS.md)
+
 **Démonstration ENSIAS.** Consulter le [démarrage Windows](docs/DEMARRAGE_LIVE.md), les [contrats de données](docs/ARCHITECTURE_FINALE.md) et le [bilan des tests](reports/VALIDATION_E2E.md). Le verdict live figure dans `reports/live_e2e.json`. Le résultat ML est indépendant.
 
 **ENSIAS · 3 membres · Apache Iceberg + Spark + Kafka + Flink + MongoDB + Streamlit + Airflow**

@@ -1,4 +1,5 @@
 """Verify streaming inference against held-out Gold rows, without publishing events."""
+import argparse
 import json
 import math
 from pathlib import Path
@@ -8,9 +9,16 @@ import pyarrow.dataset as ds
 from streaming.scoring_core import ModelBundle, score_flight
 
 
-def main():
-    bundle = ModelBundle("ml/models")
-    report = json.loads(Path("reports/ml_evaluation_final.json").read_text())
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", type=Path, default=Path("ml/models"))
+    parser.add_argument("--evaluation", type=Path, default=Path("reports/ml_evaluation_final.json"))
+    parser.add_argument("--output", type=Path, default=Path("reports/scoring_check.json"))
+    args = parser.parse_args(argv)
+    bundle = ModelBundle(args.models)
+    if not bundle.config:
+        parser.error(f"Manifeste de modèles absent dans {args.models}")
+    report = json.loads(args.evaluation.read_text())
     if bundle.config["model_version"] != report["model_version"]:
         raise ValueError("Version de modèle incohérente")
     test_dates = set(report["test_dates"])
@@ -41,7 +49,8 @@ def main():
                 checked[variant] = {k: output[k] for k in fields}
             if len(checked) == 2:
                 evidence = {"mode": "historical_holdout", "version": report["model_version"], "results": checked}
-                Path("reports/scoring_check.json").write_text(json.dumps(evidence, indent=2))
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(json.dumps(evidence, indent=2))
                 print(evidence)
                 return
     raise SystemExit("Prédictions A/B incomplètes")

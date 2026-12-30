@@ -7,8 +7,11 @@ from scripts.stream_health import REQUIRED_TOPICS
 
 
 def sample(broker):
-    c = Consumer({"bootstrap.servers": broker, "group.id": "audit-live",
-                  "enable.auto.commit": False, "allow.auto.create.topics": False})
+    config = {"bootstrap.servers": broker, "group.id": "audit-live",
+              "enable.auto.commit": False, "allow.auto.create.topics": False}
+    if broker == "127.0.0.1:9092":
+        config["broker.address.family"] = "v4"
+    c = Consumer(config)
     try:
         metadata = c.list_topics(timeout=8).topics
         rows = {name: [] for name in REQUIRED_TOPICS}

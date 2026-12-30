@@ -1,4 +1,5 @@
 """Bounded, read-only live check. Run inside the Airflow image."""
+import argparse
 import json
 import math
 import os
@@ -14,7 +15,7 @@ from dashboard.freshness import selection
 from scripts.stream_health import running_aeroguard_jobs
 
 
-def main():
+def main(output_path=Path("reports/live_e2e.json")):
     now = int(time.time())
     report = {"utc": datetime.fromtimestamp(now, timezone.utc).isoformat(), "errors": []}
     errors = report["errors"]
@@ -110,10 +111,13 @@ def main():
             errors.append("Divergence Streamlit")
     report["result"] = "FAIL" if errors else "PASS"
     output = json.dumps(report, indent=2, ensure_ascii=False)
-    Path("reports/live_e2e.json").write_text(output, encoding="utf-8")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(output, encoding="utf-8")
     print(output)
     return int(bool(errors))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, default=Path("reports/live_e2e.json"))
+    raise SystemExit(main(parser.parse_args().report))
