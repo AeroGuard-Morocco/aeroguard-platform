@@ -12,7 +12,7 @@ from pymongo import MongoClient
 from dashboard.freshness import selection
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = "event_id icao24 callsign event_ts altitude_m velocity_mps weather_surface_match weather_upper_match"
+BASE = "source event_id icao24 callsign event_ts altitude_m velocity_mps weather_surface_match weather_upper_match"
 MAP = BASE + " latitude longitude heading_deg vertical_rate_mps on_ground alert_flag alert_type rules_triggered anomaly_score model_status model_version temperature_2m wind_speed_10m temperature_250hPa wind_speed_250hPa weather_model predicted_altitude_m predicted_velocity_mps prediction_horizon_s written_at"
 ALERT = BASE + " alert_type rules_triggered anomaly_score anomaly_flag anomaly_threshold model_version model_variant vertical_rate_mps climb_rate_obs_mps turn_rate_dps on_ground position_age_s"
 PRED = BASE + " predicted_altitude_m predicted_velocity_mps prediction_horizon_s model_version scored_at altitude_variant velocity_variant missing_features"
@@ -80,6 +80,8 @@ def summary(source, now):
 
 
 def report(name):
+    if name == "live_e2e.json" and (ROOT / "reports/ec2_live_e2e.json").is_file():
+        name = "ec2_live_e2e.json"
     try:
         obj = json.loads((ROOT / "reports" / name).read_text(encoding="utf-8"))
         return obj if isinstance(obj, dict) else {}

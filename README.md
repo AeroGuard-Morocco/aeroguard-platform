@@ -1,5 +1,7 @@
 # AeroGuard Morocco — projet Big Data & Machine Learning, architecture complète
 
+**Streaming EC2** · [adsb.lol par défaut, OpenSky en option, commandes et licence ODbL](docs/DEMARRAGE_EC2_ADSBLOL.md)
+
 **Professional Edition** · [Démarrer les deux interfaces](docs/DEMARRAGE_APPLICATION.md) · [Parcours des sept pages](docs/INTERFACE_PROFESSIONNELLE.md) · [Validation et mesures](reports/VALIDATION_PROFESSIONAL_EDITION.md)
 
 **Streaming sur macOS** · [Démarrage et contrôles](docs/DEMARRAGE_APPLICATION.md#tester-le-streaming-réel-sous-macos) · [Reprise Flink](reports/VALIDATION_STREAMING_MACOS.md) · [Test de charge sur historique](reports/CHARGE_REPLAY_MACOS.md)
@@ -26,7 +28,7 @@ API Open-Meteo -------+                                |
                                                     |
                                     Test holdout -> Bundle SHA256
                                                     |
-LIVE OpenSky ------> Kafka flights ----+            |
+LIVE adsb.lol -----> Kafka flights ----+            |
 Open-Meteo live ---> Kafka weather ----+----> Flink (état + scoring)
 Replay historique -> Kafka flights ----+           |
                                               Kafka scored

@@ -41,6 +41,7 @@ services:
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DATABASE: aeroguard_morocco
       DASHBOARD_URL: http://dashboard:8501
+      FLIGHT_PROVIDER: ${FLIGHT_PROVIDER:-adsb.lol}
       AEROGUARD_REPLAY_DATE: ${AEROGUARD_REPLAY_DATE:-2024-06-01}
       FLINK_REST_URL: http://flink-jobmanager:8081
       SPARK_MASTER: "local[2]"
@@ -110,13 +111,18 @@ services:
       context: .
       dockerfile: streaming/Dockerfile.sink
     image: aeroguard/python-stream:${AEROGUARD_TAG:-3.11}
-    command: ["python", "-m", "producers.flight_producer", "--interval", "120"]
+    command: ["python", "-m", "producers.flight_producer"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      FLIGHT_PROVIDER: ${FLIGHT_PROVIDER:-adsb.lol}
+      FLIGHT_INTERVAL_S: ${FLIGHT_INTERVAL_S:-240}
+      ADSB_STATE_DIR: /var/lib/adsblol
       OPENSKY_CLIENT_ID: ${OPENSKY_CLIENT_ID:-}
       OPENSKY_CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET:-}
     volumes:
-      - ./:/opt/aeroguard:ro
+      - ./producers:/opt/aeroguard/producers:ro
+      - ./streaming:/opt/aeroguard/streaming:ro
+      - adsblol_quota:/var/lib/adsblol
     depends_on:
       - kafka
     restart: unless-stopped
@@ -214,6 +220,7 @@ services:
       - flink-jobmanager
 
 volumes:
+  adsblol_quota:
   flink_checkpoints:
   airflow_state:
   kafka_data_new:

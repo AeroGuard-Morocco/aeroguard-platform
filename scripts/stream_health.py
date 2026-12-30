@@ -21,9 +21,9 @@ def topic_activity(messages, now):
     stats = {}
     for topic in sorted(REQUIRED_TOPICS):
         field = "fetched_ts" if topic == "weather.hourly.raw" else "event_ts"
-        source = "open_meteo" if field == "fetched_ts" else "opensky"
+        sources = ("open_meteo",) if field == "fetched_ts" else ("opensky", "adsb.lol")
         stamps = [r[field] for r in messages.get(topic, []) if r.get("mode") == "live"
-                  and r.get("source") == source and isinstance(r.get(field), int) and 0 < r[field] <= now]
+                  and r.get("source") in sources and isinstance(r.get(field), int) and 0 < r[field] <= now]
         stats[topic] = {"sample_count": len(stamps), "latest_ts": max(stamps, default=None),
                         "recent": sum(now - t <= (3600 if field == "fetched_ts" else 600) for t in stamps)}
     return stats

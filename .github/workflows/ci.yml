@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -36,12 +36,13 @@ jobs:
         run: |
           python -m pytest -q tests/test_iceberg_new_pipeline.py \
             tests/test_pipeline_orchestration.py tests/test_demo_fixtures.py tests/test_stream_checks.py \
-            tests/test_live.py tests/test_live_session.py tests/test_benchmark_replay.py \
+            tests/test_adsblol_client.py tests/test_live.py tests/test_live_session.py tests/test_benchmark_replay.py \
             tests/test_features.py tests/test_replay.py \
             tests/test_ui_professional.py tests/test_professional.py
       - name: Validate Compose files
         run: |
           docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.adsblol.yml --profile live config -q
           docker compose -f docker-compose.yml -f docker-compose.benchmark.yml --profile streaming config -q
           docker compose -f docker-compose.demo.yml config -q
   iceberg:
@@ -61,7 +62,7 @@ jobs:
       - run: python -m pip install pyspark==3.5.3 pytest pandas==2.2.3 numpy==1.26.4 pyarrow==17.0.0
       - run: RUN_ICEBERG_IT=1 python -m pytest -q tests/test_iceberg_spark_integration.py
   streaming-replay:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -113,3 +114,37 @@ jobs:
       - name: Clean up
         if: always()
         run: docker compose -f docker-compose.demo.yml stop
+
+  deploy-ec2-live:
+    needs: [tests, iceberg, streaming-replay, demo-integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EC2_LIVE_ENABLED == 'true'
+    environment: ec2-live
+    concurrency:
+      group: ec2-live
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Deploy validated main revision over SSH
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          USER_NAME: ${{ secrets.EC2_USER }}
+          KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$HOST" && test -n "$USER_NAME" && test -n "$KEY" && test -n "$KNOWN"
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$KNOWN" > "$RUNNER_TEMP/known"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known" \
+            -i "$RUNNER_TEMP/key" "$USER_NAME@$HOST" "bash -se -- $GITHUB_SHA" <<'REMOTE'
+          set -euo pipefail
+          cd "$HOME/aeroguard-platform"
+          test "$(git branch --show-current)" = main
+          git diff --quiet && git diff --cached --quiet || exit 1
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$1"
+          git merge --ff-only "$1"
+          bash scripts/deploy_adsblol.sh "$1"
+          REMOTE

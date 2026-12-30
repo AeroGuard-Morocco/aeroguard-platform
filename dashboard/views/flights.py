@@ -39,10 +39,11 @@ def render():
              ("Prédictions disponibles", predictions),
              ("Météo en altitude", f"{coverage/len(records):.1%}" if records else "—")])
     if not records:
-        last = latest({"mode": "live", "source": "opensky", "event_ts": {"$lte": int(time.time())}}) if age else None
+        last = latest({"mode": "live", "source": {"$in": ["opensky", "adsb.lol"]}, "event_ts": {"$lte": int(time.time())}}) if age else None
         st.warning(f"RETARDÉ · Dernière observation {utc(last)} UTC, hors fenêtre." if last else "AUCUNE DONNÉE · Aucune position disponible.")
         return
     st.caption(f"Dernière observation {utc(records[0]['event_ts'])} UTC · KPI avant filtres métier · 1 200 avions maximum")
+    st.caption("Sources · " + ", ".join(sorted({r.get("source") or mode() for r in records})))
     by_id = {r["icao24"]: r for r in records}
     key = "aircraft_" + mode()
     if st.session_state.get(key) not in by_id:
@@ -78,11 +79,15 @@ def render():
                                "<br>%{lat:.4f}°, %{lon:.4f}°<br>Altitude %{customdata[3]} m"
                                "<br>Vitesse %{customdata[4]} m/s · Cap %{customdata[5]}°<extra></extra>")))
         if selected:
-            trail = rows("positions_history", dict(query, icao24=selected), "latitude longitude event_ts", 100)
+            history = dict(query, icao24=selected)
+            if age:
+                history["source"] = by_id[selected]["source"]
+            gap = 300 if history.get("source") == "adsb.lol" else 180
+            trail = rows("positions_history", history, "latitude longitude event_ts", 100)
             trail.reverse()
             segments = []
             for point in trail:
-                if not segments or point["event_ts"] - segments[-1][-1]["event_ts"] > 180:
+                if not segments or point["event_ts"] - segments[-1][-1]["event_ts"] > gap:
                     segments.append([])
                 segments[-1].append(point)
             for segment in segments:
@@ -91,7 +96,7 @@ def render():
                         lon=[p.get("longitude") for p in segment], mode="lines+markers",
                         line=dict(color="#235387", width=3), text=[utc(p["event_ts"]) for p in segment],
                         hovertemplate="%{text} UTC<extra></extra>", showlegend=False))
-            st.caption("Trajectoire · 100 dernières positions maximum, coupure après 180 s sans mesure.")
+            st.caption(f"Trajectoire · 100 dernières positions maximum, coupure après {gap} s sans mesure.")
         fig.update_layout(margin=dict(l=0, r=0, t=0, b=0), legend_orientation="h",
                           uirevision=selected or mode())
         st.plotly_chart(fig, key="traffic_map", width="stretch")
@@ -115,8 +120,8 @@ def render():
             c.write("Signalement · " + (r.get("alert_type") or "aucun"))
             c.write(f"Prévision +{r.get('prediction_horizon_s') or '—'} s · {value(r,'predicted_altitude_m','m')} / {value(r,'predicted_velocity_mps','m/s')}")
     st.caption(f"{len(frame)} avions après filtrage · Zone pilote 32–36° N / 9–5° O · Altitude barométrique")
-    st.dataframe(frame[["icao24", "callsign", "event_ts", "UTC", "État", "latitude", "longitude", "altitude_m",
-                       "velocity_mps", "heading_deg", "weather_upper_match", "model_status"]],
+    st.dataframe(frame.reindex(columns=["source", "icao24", "callsign", "event_ts", "UTC", "État", "latitude", "longitude", "altitude_m",
+                       "velocity_mps", "heading_deg", "weather_upper_match", "model_status"]),
                  column_config={"event_ts": None}, hide_index=True, width="stretch")
 
 

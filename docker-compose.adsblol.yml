@@ -1,0 +1,10 @@
+services:
+  flight-producer:
+    command: ["python", "-m", "producers.flight_producer_adsblol"]
+    environment:
+      FLIGHT_PROVIDER: adsb.lol
+      OPENSKY_CLIENT_ID: ""
+      OPENSKY_CLIENT_SECRET: ""
+  airflow:
+    environment:
+      FLIGHT_PROVIDER: adsb.lol

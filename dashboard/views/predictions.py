@@ -15,7 +15,7 @@ def stream():
     query = window()
     predictions = rows("predictions", query, PRED, 200)
     if not predictions:
-        st.info("Aucune prédiction disponible. Vérifiez le bundle et les mesures de deux positions successives à moins de 181 s.")
+        st.info("Aucune prédiction disponible. Vérifiez le bundle et les mesures de deux positions successives espacées de 300 s au maximum pour adsb.lol ou de 180 s pour les autres sources.")
         return
     pairs = [{"icao24": p["icao24"], "event_ts": target_time(p)} for p in predictions if target_time(p)]
     observed = rows("positions_history", {**query, "$or": pairs}, "icao24 event_ts altitude_m velocity_mps", 200) if pairs else []
@@ -27,12 +27,12 @@ def stream():
         table = table[table.icao24.isin(aircraft)]
     st.caption("200 dernières prédictions maximum · Erreur = prévision − mesure au même instant UTC, sans interpolation.")
     if not observed:
-        st.info("Aucune mesure à l’échéance exacte. La collecte OpenSky à 120 s peut manquer la cible à 60 s.")
+        st.info("Aucune mesure à l’échéance exacte. Une collecte espacée de plus de 60 s peut manquer la cible à 60 s.")
     for field, label, variant in [("altitude_m", "Altitude (m)", "altitude_variant"), ("velocity_mps", "Vitesse (m/s)", "velocity_variant")]:
-        selected = table.reindex(columns=["Observation UTC", "icao24", field, "predicted_"+field, "Échéance UTC",
+        selected = table.reindex(columns=["Observation UTC", "source", "icao24", field, "predicted_"+field, "Échéance UTC",
                                           "future_observed_"+field, "error_"+field, "prediction_horizon_s",
                                           variant, "model_version", "scored_at", "weather_upper_match", "missing_features"])
-        selected.columns = ["Observation UTC", "ICAO24", "Mesure initiale", "Prévision", "Échéance UTC",
+        selected.columns = ["Observation UTC", "Source", "ICAO24", "Mesure initiale", "Prévision", "Échéance UTC",
                             "Mesure future", "Erreur", "Horizon (s)", "Variante RF", "Version", "Générée (UTC)",
                             "Météo altitude", "Variables absentes"]
         st.markdown("**" + label + "**")

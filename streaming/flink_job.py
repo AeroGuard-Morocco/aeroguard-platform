@@ -69,7 +69,7 @@ def main():
         def process_element1(self, raw_flight, ctx):
             try:
                 x = json.loads(raw_flight)
-                if x["mode"] == "live" and x.get("source") != "opensky":
+                if x["mode"] == "live" and x.get("source") not in ("opensky", "adsb.lol"):
                     raise ValueError("Invalid live source")
                 hour = utc_hour(x["event_ts"])
                 value = self.hours.get(hour)

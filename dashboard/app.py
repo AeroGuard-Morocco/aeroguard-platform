@@ -30,18 +30,20 @@ with st.sidebar:
     selected = st.radio("Source des observations", options, format_func=str.upper,
                         key="traffic_mode", horizontal=True)
     if selected == "live":
-        st.caption(f"OpenSky · Fenêtre {os.getenv('LIVE_MAX_AGE_S', '600')} s · Collecte prévue toutes les 120 s · Affichage toutes les 10 s")
+        st.caption(f"Fenêtre {os.getenv('LIVE_MAX_AGE_S', '600')} s · [adsb.lol](https://www.adsb.lol/) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · Affichage toutes les 10 s")
 with st.container(horizontal=True, vertical_alignment="center"):
     st.markdown("### :material/flight_takeoff: AeroGuard Morocco")
     if page.title == "Historical Analytics" and not demo():
         st.badge("GOLD · HISTORIQUE", color="blue")
     elif page.title in ("Pipeline Monitoring", "About & Architecture") and not demo():
         st.badge("PLATEFORME", color="blue")
+    elif selected == "live":
+        st.badge("OBSERVATIONS", color="blue")
     else:
         st.badge(selected.upper(), color={"live": "blue", "demo": "orange", "replay": "violet"}[selected])
 st.caption("Aviation Intelligence & Anomaly Analytics")
 if demo():
-    st.warning("DEMO · Données et trajectoires synthétiques. Aucune observation réelle OpenSky.")
+    st.warning("DEMO · Données et trajectoires synthétiques. Aucune observation réelle.")
 elif selected == "replay" and page.title not in ("Pipeline Monitoring", "About & Architecture", "Historical Analytics"):
     st.caption("REPLAY · Échantillon historique ADS-B Exchange, indépendant du flux en direct.")
 with st.sidebar:

@@ -56,8 +56,12 @@ def render():
         st.caption("Seuils des règles du code actuel. Le seuil statistique est affiché uniquement si enregistré avec cet événement.")
     table = pd.DataFrame([{**r, "UTC": utc(r["event_ts"]), "Motifs": " · ".join(explain(c)[0] for c in codes(r))}
                           for r in selected])
-    st.dataframe(table, column_order=["UTC", "icao24", "Motifs", "anomaly_score", "model_version", "weather_upper_match"],
+    st.dataframe(table, column_order=["UTC", "source", "icao24", "Motifs", "anomaly_score", "model_version", "weather_upper_match"],
                  hide_index=True, width="stretch")
+    if "source" in table and table.source.eq("adsb.lol").any():
+        table.loc[table.source.eq("adsb.lol"), "attribution"] = (
+            "© contributeurs adsb.lol https://www.adsb.lol/ · ODbL 1.0 "
+            "https://opendatacommons.org/licenses/odbl/1-0/")
     download(table, f"alertes_{mode()}")
 
 

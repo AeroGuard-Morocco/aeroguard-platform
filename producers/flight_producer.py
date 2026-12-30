@@ -1,7 +1,7 @@
-"""OpenSky -> Kafka  aviation.flights.raw (live mode only).
+"""adsb.lol / OpenSky -> Kafka  aviation.flights.raw (live mode only).
 
 python -m producers.flight_producer --once
-python -m producers.flight_producer --interval 120
+python -m producers.flight_producer --interval 240
 """
 from __future__ import annotations
 
@@ -11,17 +11,28 @@ import os
 import time
 from dotenv import load_dotenv
 from confluent_kafka import Producer
-from producers.opensky_client import get_flights
+from producers import adsblol_client
 
 
-def main():
+def main(provider=None):
     load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--interval", type=int, default=120)
+    parser.add_argument("--interval", type=int, default=int(os.getenv('FLIGHT_INTERVAL_S', '240')))
     args = parser.parse_args()
-    if args.interval < 60:
-        parser.error("Respecter les quotas OpenSky; choisir un intervalle >=60s")
+    provider = provider or os.getenv("FLIGHT_PROVIDER", "adsb.lol")
+    if provider == "opensky":
+        from producers.opensky_client import get_flights
+        minimum = 60
+    elif provider == "adsb.lol":
+        minimum = adsblol_client.MIN_INTERVAL
+
+        def get_flights():
+            return adsblol_client.get_flights(args.interval, args.once)
+    else:
+        parser.error("FLIGHT_PROVIDER: adsb.lol ou opensky")
+    if args.interval < minimum:
+        parser.error(f"Intervalle minimum {minimum}s")
     producer = Producer({"bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
                          "enable.idempotence": True, "acks": "all"})
     delivery = Delivery(producer)
@@ -30,10 +41,10 @@ def main():
             flights = get_flights()
             for flight in flights:
                 flight["mode"] = "live"
-                flight["source"] = "opensky"
+                flight["source"] = provider
                 delivery.send("aviation.flights.raw", flight["icao24"], flight)
             delivery.confirm()
-            print("Positions OpenSky publiees:", len(flights), flush=True)
+            print(f"Positions {provider} publiees:", len(flights), flush=True)
             if args.once:
                 break
             time.sleep(args.interval)
