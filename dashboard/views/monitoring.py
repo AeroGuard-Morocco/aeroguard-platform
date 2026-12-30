@@ -72,7 +72,7 @@ def observe():
     with st.container(border=True):
         st.markdown("#### Activité LIVE · indépendante du mode de consultation")
         st.caption("Dernier échantillon Kafka · 500 messages maximum par partition. L’heure est celle de la position ou de la collecte météo.")
-        for label, topic, age in [("OpenSky", "aviation.flights.raw", 600),
+        for label, topic, age in [("Positions ADS-B", "aviation.flights.raw", 600),
                                   ("Open-Meteo", "weather.hourly.raw", 3600),
                                   ("Flink → Kafka", "aviation.flights.scored", 600)]:
             stats = snap.get("topics", {}).get(topic, {})

@@ -23,3 +23,4 @@ reports/gate_*.json
 reports/ml_holdout_evaluation.json
 reports/pipeline_manifest.json
 reports/stream_health.json
+reports/ec2_live_e2e.json

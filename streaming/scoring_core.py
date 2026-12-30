@@ -60,7 +60,11 @@ def enrich_event(flight: dict, weather: dict | None, tolerance=1000):
 def kinematics(event, previous):
     r = dict(event)
     delta_t = (r["event_ts"] - previous["event_ts"]) if previous else None
-    if delta_t is None or not 0 < delta_t <= 180:
+    # Allow one 240 s poll plus observation jitter, never bridge providers.
+    live = r.get("mode") == "live"
+    max_gap = 300 if live and r.get("source") == "adsb.lol" else 180
+    if (delta_t is None or not 0 < delta_t <= max_gap
+            or (live and previous.get("source") != r.get("source"))):
         delta_t, previous = None, None
     r["dt_prev_s"] = delta_t
     for name, field in (("climb_rate_obs_mps", "altitude_m"),

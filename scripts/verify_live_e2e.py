@@ -12,6 +12,7 @@ from scripts.kafka_sample import sample
 from pymongo import MongoClient
 
 from dashboard.freshness import selection
+from streaming.scoring_core import ModelBundle, rule_flags
 from scripts.stream_health import running_aeroguard_jobs
 
 
@@ -36,14 +37,17 @@ def main(output_path=Path("reports/live_e2e.json")):
     except Exception as exc:
         app = None
         errors.append("Carte absente" if isinstance(exc, LookupError) else "Streamlit " + type(exc).__name__)
+    provider = os.getenv("FLIGHT_PROVIDER", "adsb.lol")
+    report["source"] = provider
+    since = int(os.getenv("LIVE_CHECK_SINCE", "0"))
     ids = set()
     weather = set()
     try:
         rows = sample(os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"))
         report["live_sample"] = {k: len(v) for k, v in rows.items()}
         for topic in ("aviation.flights.raw", "aviation.flights.scored"):
-            recent = {x["event_id"] for x in rows[topic] if x.get("source") == "opensky"
-                      and 0 <= now-x["event_ts"] < 600}
+            recent = {x["event_id"] for x in rows[topic] if x.get("source") == provider and x.get("mode") == "live"
+                      and x["event_ts"] >= since and 0 <= now-x["event_ts"] <= int(os.getenv("LIVE_MAX_AGE_S", "600"))}
             if not recent:
                 errors.append(topic + " sans position récente")
             ids = recent if topic.endswith("raw") else ids & recent
@@ -76,10 +80,19 @@ def main(output_path=Path("reports/live_e2e.json")):
             for name in ("positions_history", "alerts", "predictions"):
                 report[name] = db[name].count_documents(query)
             report["models"] = sorted({str(x.get("model_status")) for x in current})
-            matched = [x for x in current if x["event_id"] in ids and
+            matched = [x for x in current if x.get("source") == provider and x["event_id"] in ids and
                        (x["grid_id"], x["weather_hour"]) in weather and x.get("weather_surface_match")
                        and db.positions_history.find_one({"_id": "live:"+x["event_id"]})]
             report["matched"] = len(matched)
+            report["weather_surface_matches"] = len(matched)
+            report["weather_upper_matches"] = sum(bool(x.get("weather_upper_match")) for x in matched)
+            report["rule_alerts"] = sum(bool(x.get("rules_triggered")) for x in matched)
+            for x in matched:
+                rules = rule_flags(x)
+                if x.get("rules_triggered") != rules or x.get("rule_alert") != bool(rules):
+                    errors.append("Divergence des règles")
+                if x.get("alert_flag") and not db.alerts.find_one({"_id": "live:"+x["event_id"]}):
+                    errors.append("Alerte absente")
             if not matched:
                 errors.append("Aucune position corrélée Kafka / météo / Mongo")
             manifest = Path("ml/models/model_bundle.json")
@@ -92,9 +105,18 @@ def main(output_path=Path("reports/live_e2e.json")):
                         and all(isinstance(x.get(k), (int, float)) and math.isfinite(x[k]) for k in fields)
                         and db.predictions.find_one({"_id": "live:"+x["event_id"], "model_version": version,
                                                      **{k: x[k] for k in fields}})]
-            report["ml"] = "PASS" if verified else "UNVERIFIED"
+            report["ml"] = "UNVERIFIED"
             if verified:
-                report["prediction_example"] = {k: verified[0][k] for k in (*fields, "event_id", "prediction_horizon_s")}
+                example = verified[0]
+                result = ModelBundle(manifest.parent).infer(dict(example))
+                report["ml"] = "FAIL"
+                for key in (*fields, "anomaly_score"):
+                    if result.get(key) is None or not math.isclose(result[key], example[key], rel_tol=1e-8):
+                        errors.append("Réinférence divergente " + key)
+                        break
+                else:
+                    report["ml"] = "PASS"
+                report["prediction_example"] = {k: verified[0][k] for k in (*fields, "event_id", "prediction_horizon_s", "anomaly_score", "dt_prev_s")}
     except Exception as exc:
         errors.append("Mongo " + type(exc).__name__)
     if app is not None and "predictions" in report:
@@ -105,10 +127,25 @@ def main(output_path=Path("reports/live_e2e.json")):
                                and metrics.get("Prédictions disponibles") == str(report["predictions"]))
         if not report["kpi_match"]:
             errors.append("KPI Streamlit différents de MongoDB")
-        report["dashboard"] = bool(current) and set(zip(table.icao24, table.event_ts)) == {
-            (x["icao24"], x["event_ts"]) for x in current}
+        report["dashboard"] = bool(current) and set(zip(table.icao24, table.event_ts, table.source)) == {
+            (x["icao24"], x["event_ts"], x["source"]) for x in current}
         if not report["dashboard"]:
             errors.append("Divergence Streamlit")
+    if app is not None and report.get("ml") == "PASS":
+        try:
+            app.switch_page("views/predictions.py").run(timeout=30)
+            if app.exception or len(app.dataframe) < 2:
+                raise ValueError("Tableaux absents")
+            for index, field in enumerate(("predicted_altitude_m", "predicted_velocity_mps")):
+                table = app.dataframe[index].value
+                values = table.loc[(table["Source"] == provider) &
+                                   (table["ICAO24"] == example["icao24"]), "Prévision"]
+                if not any(math.isclose(v, example[field]) for v in values.dropna()):
+                    raise ValueError(field)
+            report["prediction_ui"] = True
+        except Exception as exc:
+            report["prediction_ui"] = False
+            errors.append("Streamlit prédictions " + type(exc).__name__)
     report["result"] = "FAIL" if errors else "PASS"
     output = json.dumps(report, indent=2, ensure_ascii=False)
     output_path.parent.mkdir(parents=True, exist_ok=True)
