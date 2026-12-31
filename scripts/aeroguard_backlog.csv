@@ -1,0 +1,27 @@
+﻿ID,Title,OwnerRole,Priority,Workstream,Sprint,Description,Acceptance
+AG-01,Audit du dépôt et état des workflows,Equipe,P0,QA,S1,"Vérifier la version main, les tests, les dépendances et les services existants.",Audit versionné|Tests disponibles exécutés|Défauts P0/P1 documentés
+AG-02,Valider accès adsb.lol depuis AWS EC2,M1,P0,Ingestion,S1,Tester HTTP et les conditions d’accès depuis EC2; mesurer couverture et quotas.,HTTP observé documenté|Accès EC2 confirmé ou blocage identifié|Respect des limites fournisseur
+AG-03,Intégrer le provider adsb.lol sans casser OpenSky,M1,P0,Ingestion,S1,Fournisseur configurable; garder le contrat Kafka et la source de provenance.,FLIGHT_PROVIDER sélectionnable|Unités normalisées|Provenance source correcte|Tests d’erreurs 403/429
+AG-04,Valider météo Open-Meteo live et timestamps,M1,P0,Ingestion,S1,Collecte météo et timestamps UTC; limites d’API; cellules manquantes.,Météo publiée dans Kafka|Heures UTC correctes|Logs/erreurs explicites
+AG-05,Garantir contrats Kafka et qualité des messages,M2,P0,Streaming,S1,"Vérifier les schémas aviation.flights.raw, weather.hourly.raw, aviation.flights.scored.",Contrats testés|Messages réels et rejeu distingués|Topics documentés
+AG-06,Corriger la jointure météo avions en Flink,M2,P0,Streaming,S2,"Vérifier lateness, clés de jointure, événements sans météo et dédoublonnage.",Tests événements tardifs|Positions sans météo conservées|Output conforme au contrat
+AG-07,Sécuriser checkpoints et relance des jobs Flink,M2,P0,Streaming,S2,Persister checkpoints; redémarrage; empêcher les jobs doublons.,Checkpoint durable vérifié|Test reprise après arrêt|Un seul job AeroGuard actif
+AG-08,"Fiabiliser MongoDB, idempotence et index",M2,P0,Streaming,S2,"Garantir positions_current, positions_history, predictions et alerts.",Index adéquats|Rejeu sans doublons|Fraîcheur observable
+AG-09,Exécuter Iceberg Bronze sur données historiques,M2,P1,Lakehouse,S2,Charger sources ADS-B historiques et météo; contrôle de complétude.,Bronze Iceberg créé|Schéma validé|Rapport qualité et volume
+AG-10,Valider Silver météo et Gold KPI Iceberg,M2,P1,Lakehouse,S2,"Tester transformations, weather join, KPI et exports ML.",Silver vérifié|Gold alimenté|Couverture météo documentée
+AG-11,Finaliser orchestration Airflow batch et qualité,M1,P1,DevOps,S2,"Corriger le DAG, les gates, le manifest et la remontée des échecs.",DAG complet success sur jeu réel|Qualité bloquante|Rapport manifest
+AG-12,Évaluer modèles A/B avec split chronologique,M3,P0,ML,S2,Évaluer anomalies et prédictions sur données Gold réelles et une baseline.,Split chronologique|MAE RMSE R2 et baseline|Comparaison cohortes identiques
+AG-13,Valider bundle ML et scoring en streaming,M3,P0,ML,S2,"Vérifier features, versions et chargement du bundle dans Flink.",Bundle validé|Test de scoring avec vraie feature|Pas de prédiction inventée
+AG-14,Moderniser vue d’ensemble Streamlit,M3,P1,Dashboard,S2,"Créer KPI clairs, navigation, états vides et mode réel explicite.",Dashboard démarre|Pages accessibles|KPI réels sourcés
+AG-15,"Carte live : fraîcheur, filtres et fiche avion",M3,P0,Dashboard,S2,"Filtrer event_ts récent, provenance, trajectoires, fiche avion.",Positions >600s exclues|Sélection ICAO24|Source affichée|Carte testée
+AG-16,Page anomalies et explications des signaux,M3,P1,Dashboard,S3,"Afficher règles déclenchées, score, dates et limites scientifiques.",Alertes explicables|Filtres opérationnels|Aucune affirmation de risque réel
+AG-17,Page prédictions et évaluation ML,M3,P1,Dashboard,S3,Comparer altitude/vitesse prédites et mesures avec horizon.,Valeurs et unités exactes|Horizon affiché|Évaluation cohérente
+AG-18,Observabilité du flux et détection de panne,M1,P0,DevOps,S3,"Étendre stream_health, détection données stale et états des services.",Service et données distingués|Diagnostic Kafka/Flink/Mongo|Rapport PASS/FAIL
+AG-19,Sécuriser instance EC2 et réseau,M1,P0,Security,S3,"Ports publics minimes, secrets protégés, IAM/SSM et données persistantes.",SSH limité|Services internes non exposés|Secrets hors Git|Sauvegarde vérifiée
+AG-20,GitHub Actions CI tests et déploiement EC2,M1,P0,DevOps,S3,"Construire, tester, livrer version exacte de main; mettre en place rollback.",CI verte sur main|SHA déployé tracé|Vérification santé|Rollback documenté
+AG-21,Tests E2E source réelle vers dashboard,Equipe,P0,QA,S3,Prouver adsb.lol -> Kafka -> Flink -> MongoDB -> Streamlit.,Position réelle récente suivie|Prédiction vérifiée séparément|Logs et timestamps archivés
+AG-22,Test replay historique sur tout le flux,Equipe,P1,QA,S3,Tester sans API externe et conserver séparation replay/live/demo.,DAG replay success|Mongo non pollué|Résultats comparables
+AG-23,"Tests sécurité, charge et reprise",Equipe,P1,Security,S4,"Vérifier pannes producteurs/Flink/EC2, stockage, secrets et performance.",Rapport charge|Test récupération|Sauvegarde et restauration
+AG-24,Documentation architecture et démarrage EC2,M1,P1,Documentation,S4,"Rédiger README, prérequis, endpoints, scripts démarrage/arrêt.",Guide reproductible|Prérequis documentés|Commandes vérifiées
+AG-25,Soutenance : scénario démonstration réelle,Equipe,P1,Documentation,S4,"Préparer parcours demo, captures E2E et limites du prototype.",Démo 10-15 min|Preuves trafic réel|Plan B replay annoncé comme replay
+AG-26,Revue finale des PR et livraison main,Equipe,P0,QA,S4,"Vérifier conflits, revue qualité, sécurité et version Git livrée.",PR review|Tests requis green|Release tag|Déploiement SHA confirmé
