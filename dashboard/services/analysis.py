@@ -30,11 +30,11 @@ def target_time(row):
 
 
 def prediction_table(records, observations):
-    observed = {(r["icao24"], r["event_ts"]): r for r in observations}
+    observed = {(r.get("source"), r["icao24"], r["event_ts"]): r for r in observations}
     output = []
     for p in records:
         target = target_time(p)
-        actual = observed.get((p["icao24"], target), {})
+        actual = observed.get((p.get("source"), p["icao24"], target), {})
         entry = dict(p)
         entry["target_ts"] = target
         for k in ("altitude_m", "velocity_mps"):

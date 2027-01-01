@@ -3,11 +3,11 @@ from datetime import datetime, timezone
 import pandas as pd
 import streamlit as st
 
-from dashboard.components.ui import download, feed, heading
+from dashboard.components.ui import chart, download, feed, heading
 from dashboard.services.analysis import codes, explain
 from dashboard.services.data import ALERT, LIMIT, mode, rows, utc, window
 
-heading("Anomaly Intelligence", "Un signalement est une invitation à analyser les mesures. Il ne prouve aucun incident.", "troubleshoot")
+heading("Détection d’anomalies", "Un signalement est une invitation à analyser les mesures. Il ne prouve aucun incident.", "troubleshoot")
 day = st.date_input("Historique · date UTC facultative", value=None, key="day_"+mode())
 if day:
     st.caption("Historique de la journée sélectionnée, y compris les observations hors fenêtre récente.")
@@ -19,7 +19,8 @@ def render():
     query = window()
     if day:
         start = int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp())
-        query["event_ts"] = {"$gte": start, "$lt": start + 86400}
+        query["event_ts"] = {"$gte": start, "$lt": start + 86400,
+                             "$lte": query.get("event_ts", {}).get("$lte", start + 86400)}
     records = rows("alerts", query, ALERT)
     if not records:
         st.info("Aucun signalement pour cette période. Une collection vide ne garantit pas la disponibilité du flux.")
@@ -33,6 +34,16 @@ def render():
     if not selected:
         st.info("Aucun événement pour ces critères.")
         return
+    if len(selected) > 1:
+        import plotly.express as px
+
+        reasons = pd.Series([explain(c)[0] for r in selected for c in codes(r)]).value_counts()
+        if not reasons.empty:
+            fig = px.bar(reasons.rename_axis("Motif").reset_index(name="Occurrences"),
+                         x="Occurrences", y="Motif", orientation="h", height=280,
+                         title="Motifs enregistrés · plusieurs motifs possibles par événement")
+            fig.update_layout(margin=dict(l=5, r=15, t=50, b=10), yaxis_title=None)
+            chart(fig, width="stretch")
     if order:
         selected.reverse()
     events = {r["event_id"]: r for r in selected}

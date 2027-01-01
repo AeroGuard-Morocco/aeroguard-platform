@@ -1,17 +1,17 @@
 [theme]
 base = "light"
 primaryColor = "#007D83"
-backgroundColor = "#F6F9FC"
-secondaryBackgroundColor = "#E8F0F6"
-textColor = "#102A43"
+backgroundColor = "#F2F6FA"
+secondaryBackgroundColor = "#EAF1F8"
+textColor = "#10243C"
 font = "sans serif"
 baseRadius = "medium"
-borderColor = "#CFDFEA"
+borderColor = "#D5DFEB"
 chartCategoricalColors = ["#007D83", "#173D65", "#CD5923", "#A33454", "#5177BB"]
 
 [theme.sidebar]
-backgroundColor = "#0C223C"
-secondaryBackgroundColor = "#183957"
+backgroundColor = "#081C34"
+secondaryBackgroundColor = "#163861"
 textColor = "#EFF8FF"
 primaryColor = "#41D6CD"
 

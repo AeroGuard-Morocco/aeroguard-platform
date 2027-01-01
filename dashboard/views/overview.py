@@ -27,14 +27,17 @@ def render():
         st.caption("Part des dernières positions par avion.")
     with right.container(border=True):
         st.markdown("**Dernières observations**")
-        recent = rows("positions_current", window(), "source icao24 callsign event_ts alert_flag", 5)
+        replay = mode() == "replay" and "replay_ts" in st.session_state
+        if replay:
+            st.caption("Couverture et avions sur les 6 000 dernières observations · 1 200 appareils maximum.")
+        recent = rows("positions_history" if replay else "positions_current", window(), "source icao24 callsign event_ts alert_flag", 5)
         for r in recent:
             flag = ":orange-badge[Signalé]" if r.get("alert_flag") else ":green-badge[Observé]"
             st.markdown(f"{flag}　{r.get('source') or mode()}　`{r['icao24']}`　{utc(r['event_ts'])} UTC")
     check = report("live_e2e.json") if mode() == "live" else {}
     if check:
         st.caption(f"Dernier contrôle enregistré · {check.get('utc')} · Flux {check.get('result')} · ML {check.get('ml', 'non vérifié')}")
-    st.caption("Ces indicateurs décrivent les observations en base. La santé des services est détaillée dans Pipeline Monitoring.")
+    st.caption("Ces indicateurs décrivent les observations en base. La santé des services est détaillée dans la supervision des pipelines.")
 
 
 render()

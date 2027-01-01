@@ -1,128 +1,220 @@
+"""Traffic snapshot and replay controls. Event time is always UTC."""
 import os
 import time
+from datetime import datetime, timedelta, timezone
+from functools import partial
 
 import pandas as pd
-import plotly.graph_objects as go
+import plotly.express as px
 import streamlit as st
 
-from dashboard.components.ui import feed, metrics
-from dashboard.services.data import MAP, db, latest, mode, rows, utc, window
+from dashboard.components.flight import flight_card, marker, radar
+from dashboard.components.navigation import header
+from dashboard.components.ui import chart, feed, metrics
+from dashboard.services import data
+from dashboard.services.data import MAP, mode, rows, utc, window
+from dashboard.services.radar import ALTITUDE, SPEED, aircraft, lines, segments
 
-with st.sidebar.expander("Filtres de la carte", icon=":material/tune:"):
-    altitude = st.slider("Altitude (m)", -1000, 30000, (-1000, 30000), 100)
-    speed = st.slider("Vitesse (m/s)", 0, 600, (0, 600))
-    flagged = st.checkbox("Signalements uniquement")
-    weather = st.checkbox("Météo de surface disponible")
-    age = None
-    if mode() == "live":
-        maximum = int(os.getenv("LIVE_MAX_AGE_S", "600"))
-        age = st.number_input("Âge maximal (s)", 1, maximum, maximum)
-    st.caption("Les plages complètes conservent les mesures absentes. Les autres plages les excluent.")
-
-
-def value(r, field, unit=""):
-    x = r.get(field)
-    return f"{x:,.2f} {unit}" if isinstance(x, (float, int)) else "—"
+state = st.session_state
+source = mode()
+choice = "selected_" + source
+maximum = int(os.getenv("LIVE_MAX_AGE_S", "600"))
+defaults = {"alt": ALTITUDE, "speed": SPEED, "flagged": False, "weather": False, "age": maximum}
 
 
-@feed
-def render():
-    query = window()
-    if age:
-        query["event_ts"]["$gte"] = query["event_ts"]["$lte"] - age
-        st.session_state["map_read_utc"] = query["event_ts"]["$lte"]
-    records = rows("positions_current", query, MAP, 1200)
-    alerts = db().alerts.count_documents(query, maxTimeMS=4000)
-    predictions = db().predictions.count_documents(query, maxTimeMS=4000)
-    coverage = sum(bool(r.get("weather_upper_match")) for r in records)
-    metrics([("Avions affichés", len(records)), ("Alertes enregistrées", alerts),
-             ("Prédictions disponibles", predictions),
-             ("Météo en altitude", f"{coverage/len(records):.1%}" if records else "—")])
-    if not records:
-        last = latest({"mode": "live", "source": {"$in": ["opensky", "adsb.lol"]}, "event_ts": {"$lte": int(time.time())}}) if age else None
-        st.warning(f"RETARDÉ · Dernière observation {utc(last)} UTC, hors fenêtre." if last else "AUCUNE DONNÉE · Aucune position disponible.")
-        return
-    st.caption(f"Dernière observation {utc(records[0]['event_ts'])} UTC · KPI avant filtres métier · 1 200 avions maximum")
-    st.caption("Sources · " + ", ".join(sorted({r.get("source") or mode() for r in records})))
-    by_id = {r["icao24"]: r for r in records}
-    key = "aircraft_" + mode()
-    if st.session_state.get(key) not in by_id:
-        st.session_state[key] = None
-    selected = st.selectbox("Rechercher par ICAO24 ou indicatif", [None, *sorted(by_id)],
-                            format_func=lambda k: f"{k} · {by_id[k].get('callsign') or 'Sans indicatif'}" if k else "Tous les avions",
-                            key=key, label_visibility="collapsed", placeholder="Tous les avions · Rechercher par ICAO24 ou indicatif")
-    filtered = records
-    for field, limits, full in [("altitude_m", altitude, (-1000, 30000)), ("velocity_mps", speed, (0, 600))]:
-        if limits != full:
-            filtered = [r for r in filtered if r.get(field) is not None and limits[0] <= r[field] <= limits[1]]
-    filtered = [r for r in filtered if (not selected or selected == r["icao24"])
-                and (not flagged or r.get("alert_flag")) and (not weather or r.get("weather_surface_match"))]
-    if not filtered:
-        st.info("Aucun avion ne correspond à ces filtres.")
-        return
-    frame = pd.DataFrame(filtered, columns=MAP.split())
+def reset(key):
+    state[key] = defaults[key]
+
+
+def filters():
+    st.slider("Altitude (m)", *ALTITUDE, step=100, key="alt")
+    st.slider("Vitesse sol (m/s)", *SPEED, key="speed")
+    st.checkbox("Signalements uniquement", key="flagged")
+    st.checkbox("Météo de surface disponible", key="weather")
+    if source == "live":
+        st.number_input("Fenêtre en secondes", 1, maximum, key="age")
+    st.caption("Les plages complètes conservent les mesures absentes.")
+
+
+def chips():
+    names = {"alt": f"{state.alt[0]} – {state.alt[1]} m", "speed": f"{state.speed[0]} – {state.speed[1]} m/s",
+             "weather": "Météo", "flagged": "Anomalies", "age": f"{state.age} s"}
+    active = [k for k in names if state[k] != defaults[k] and (k != "age" or source == "live")]
+    if active:
+        with st.container(horizontal=True, key="chips"):
+            for key in active:
+                st.button(names[key], icon=":material/close:", on_click=reset, args=(key,), key="clear_"+key)
+
+
+def seek(ts):
+    state.replay_ts = ts
+    state.timeline = datetime.fromtimestamp(ts, timezone.utc)
+    state.tick = time.monotonic()
+
+
+def playback():
+    query = {"mode": "replay", "event_ts": {"$gt": 0}}
+    bounds = [data.db().positions_history.find_one(query, {"event_ts": 1}, sort=[("event_ts", order)],
+                                                    max_time_ms=4000) for order in (1, -1)]
+    if not all(bounds):
+        state.pop("replay_ts", None)
+        return None
+    first, last = (r["event_ts"] for r in bounds)
+    current = max(first, min(last, state.get("replay_ts", last)))
+    if last == first:
+        state.replay_ts = last
+        return last
+    playing = state.get("playing", False)
+    if "timeline" not in state:
+        seek(current)
+    elif int(state.timeline.timestamp()) != current:
+        seek(max(first, min(last, int(state.timeline.timestamp()))))
+    with st.container(horizontal=True, vertical_alignment="center", key="transport"):
+        for step, icon, label in [(-1, "skip_previous", "Observation précédente"),
+                                  (0, "pause" if playing else "play_arrow", "Pause" if playing else "Lecture"),
+                                  (1, "skip_next", "Observation suivante")]:
+            if st.button(label if not step else "", icon=f":material/{icon}:", help=label,
+                         disabled=(step < 0 and current == first) or (step > 0 and current == last)):
+                if step:
+                    bound = "$lt" if step < 0 else "$gt"
+                    point = data.db().positions_history.find_one(
+                        {"mode": "replay", "event_ts": {bound: current}}, {"event_ts": 1},
+                        sort=[("event_ts", step)], max_time_ms=4000)
+                    if point:
+                        seek(point["event_ts"])
+                    state.playing = False
+                else:
+                    seek(first if current == last else current)
+                    state.playing = not playing
+                st.rerun()
+        speed = st.select_slider("Vitesse", [1, 2, 4], format_func=lambda n: f"×{n}", width=112)
+        if playing:
+            advance = int((time.monotonic()-state.tick)*speed)
+            state.tick += advance / speed
+            state.timeline = datetime.fromtimestamp(min(last, state.replay_ts + advance), timezone.utc)
+        cursor = st.slider("Instant UTC", datetime.fromtimestamp(first, timezone.utc),
+                           datetime.fromtimestamp(last, timezone.utc), step=timedelta(seconds=1),
+                           format="DD/MM HH:mm:ss", key="timeline")
+        state.replay_ts = int(cursor.timestamp())
+        if playing and state.replay_ts >= last:
+            state.playing = False
+            st.rerun()
+    return last
+
+
+def select_marker():
+    event = state.get("map_"+source)
+    if event and event.get("revision") == state.get("map_revision") and event["id"] in state.get("map_ids", ()):
+        state[choice] = event["id"]
+
+
+def select_row(key, ids):
+    picked = state[key].selection.rows
+    if picked and 0 <= picked[0] < len(ids):
+        state[choice] = ids[picked[0]]
+
+
+def close():
+    state[choice] = None
+
+
+def flight_list(planes):
+    frame = pd.DataFrame(planes.values(), columns=MAP.split())
     frame["État"] = frame.alert_flag.eq(True).map({True: "Signalé", False: "Observé"})
     frame["UTC"] = frame.event_ts.map(utc)
-    points = frame.dropna(subset=["latitude", "longitude"])
-    if not points.empty:
-        fig = go.Figure(layout=dict(height=460, showlegend=True,
-            map=dict(style="carto-positron", center=dict(lat=34, lon=-7), zoom=5.4)))
-        fields = ["icao24", "callsign", "UTC", "altitude_m", "velocity_mps", "heading_deg"]
-        for label, color in [("Observé", "#007D83"), ("Signalé", "#C83B33")]:
-            group = points[points["État"] == label]
-            if group.empty:
-                continue
-            fig.add_trace(go.Scattermap(name=label, lat=group.latitude, lon=group.longitude,
-                mode="markers", marker=dict(size=14, color=color),
-                customdata=group[fields].fillna("—").to_numpy(),
-                hovertemplate=("<b>%{customdata[0]} · %{customdata[1]}</b><br>%{customdata[2]} UTC"
-                               "<br>%{lat:.4f}°, %{lon:.4f}°<br>Altitude %{customdata[3]} m"
-                               "<br>Vitesse %{customdata[4]} m/s · Cap %{customdata[5]}°<extra></extra>")))
-        if selected:
-            history = dict(query, icao24=selected)
-            if age:
-                history["source"] = by_id[selected]["source"]
-            gap = 300 if history.get("source") == "adsb.lol" else 180
-            trail = rows("positions_history", history, "latitude longitude event_ts", 100)
-            trail.reverse()
-            segments = []
-            for point in trail:
-                if not segments or point["event_ts"] - segments[-1][-1]["event_ts"] > gap:
-                    segments.append([])
-                segments[-1].append(point)
-            for segment in segments:
-                if len(segment) > 1:
-                    fig.add_trace(go.Scattermap(lat=[p.get("latitude") for p in segment],
-                        lon=[p.get("longitude") for p in segment], mode="lines+markers",
-                        line=dict(color="#235387", width=3), text=[utc(p["event_ts"]) for p in segment],
-                        hovertemplate="%{text} UTC<extra></extra>", showlegend=False))
-            st.caption(f"Trajectoire · 100 dernières positions maximum, coupure après {gap} s sans mesure.")
-        fig.update_layout(margin=dict(l=0, r=0, t=0, b=0), legend_orientation="h",
-                          uirevision=selected or mode())
-        st.plotly_chart(fig, key="traffic_map", width="stretch")
-    else:
-        st.info("Coordonnées indisponibles.")
+    with st.expander("Liste des vols", icon=":material/list_alt:"):
+        term = st.text_input("Rechercher dans la liste", placeholder="Indicatif, ICAO24, source…")
+        mask = frame[["icao24", "callsign", "source"]].fillna("").agg(" ".join, axis=1).str.contains(term, case=False, regex=False)
+        subset = frame[mask]
+        ids = list(planes)
+        labels = {"callsign":"Indicatif", "icao24":"ICAO24", "État":"État", "UTC":"Observation UTC",
+                  "altitude_m":"Altitude (m)", "velocity_mps":"Vitesse (m/s)", "heading_deg":"Route (°)",
+                  "vertical_rate_mps":"Taux vertical (m/s)", "latitude":"Latitude (°)", "longitude":"Longitude (°)",
+                  "source":"Source", "weather_upper_match":"Météo altitude", "model_status":"Modèle"}
+        # A sorted or filtered refresh must not leave an unrelated row highlighted.
+        row_ids = tuple(ids[i] for i in subset.index)
+        table_key = f"flight_list_{source}_{hash((row_ids, state.get(choice)))}"
+        st.dataframe(subset[[*labels, "event_ts"]], column_config={**labels, "event_ts":None}, key=table_key,
+                     hide_index=True, width="stretch", selection_mode="single-row", on_select=partial(select_row, table_key, row_ids))
+        if not subset.empty:
+            chart(px.scatter(subset, x="velocity_mps", y="altitude_m", color="État",
+                             hover_name="icao24", hover_data=["callsign","UTC"],
+                             labels={"altitude_m":"Altitude (m)", "velocity_mps":"Vitesse sol (m/s)", "callsign":"Indicatif"},
+                             title="Dernières positions de la liste", height=260))
+
+
+@feed(playback=True)
+def render():
+    if source != mode():
+        state.mode_changed = False
+        st.rerun()
+    for k, v in defaults.items():
+        state.setdefault(k, v)
+    bar = st.container()
+    summary = st.container(key="summary")
+    with st.container(horizontal=True, key="workspace"):
+        left = st.container(key="geography")
+        right = st.container(key="details", width=370)
+    with left:
+        canvas = st.container()
+        end = playback() if source == "replay" else None
+    query = window()
+    historical = end is not None and state.replay_ts < end
+    if historical:
+        query["event_ts"]["$gte"] = state.replay_ts - maximum
+    if source == "live":
+        state.map_read_utc = query["event_ts"]["$lte"]
+        query["event_ts"]["$gte"] = state.map_read_utc - state.age
+    records = rows("positions_history" if historical else "positions_current", query, MAP, 6000 if historical else 1200)
+    if end and not historical and not records:
+        records = rows("positions_history", query, MAP, 6000)
+    planes = dict(list(aircraft(records, state.alt, state.speed, state.flagged, state.weather).items())[:1200])
+    last = records[0]["event_ts"] if records else None
+    if not last and source == "live":
+        last = data.latest({**query, "event_ts":{"$lte":state.map_read_utc}})
+    with bar:
+        header(planes, filters, last)
+        chips()
+    selected = planes.get(state.get(choice))
+    with summary:
+        if state.get(choice) and not selected:
+            st.warning("Sélection hors fenêtre ou exclue par les filtres.")
+            st.button("Effacer la sélection", on_click=close)
+        if not records:
+            st.warning(f"RETARDÉ · Dernière observation {utc(last)} UTC" if last else "AUCUNE DONNÉE · Aucune position disponible.")
+        elif not planes:
+            st.info("Aucune position valide pour ces filtres.")
+        else:
+            alerts, predictions = [data.db()[name].count_documents(query, maxTimeMS=4000) for name in ("alerts", "predictions")]
+            coverage = sum(bool(r.get("weather_upper_match")) for r in planes.values()) / len(planes)
+            metrics([("Avions affichés", len(planes)), ("Alertes enregistrées", alerts),
+                     ("Prédictions disponibles", predictions), ("Météo en altitude", f"{coverage:.1%}")])
+    parts = []
     if selected:
-        r = by_id[selected]
-        with st.container(border=True):
-            st.markdown("**Fiche avion**")
-            st.text(f"{selected}  /  {r.get('callsign') or '—'}    {utc(r['event_ts'])} UTC")
-            if age:
-                st.caption(f"Âge de la mesure · {int(time.time())-r['event_ts']} s")
-            a, b, c = st.columns(3)
-            a.write(f"Latitude {r.get('latitude')} · Longitude {r.get('longitude')}")
-            a.write(f"Altitude {value(r,'altitude_m','m')} · Vitesse {value(r,'velocity_mps','m/s')}")
-            a.write(f"Cap {value(r,'heading_deg','°')} · Taux vertical {value(r,'vertical_rate_mps','m/s')}")
-            b.write("Météo de surface " + ("disponible" if r.get("weather_surface_match") else "absente"))
-            b.write(f"Température {value(r,'temperature_2m','°C')} · Vent {value(r,'wind_speed_10m','m/s')}")
-            b.write("Météo 250 hPa " + ("compatible" if r.get("weather_upper_match") else "non associée"))
-            c.write(f"ML · {r.get('model_status') or 'indisponible'}")
-            c.write("Signalement · " + (r.get("alert_type") or "aucun"))
-            c.write(f"Prévision +{r.get('prediction_horizon_s') or '—'} s · {value(r,'predicted_altitude_m','m')} / {value(r,'predicted_velocity_mps','m/s')}")
-    st.caption(f"{len(frame)} avions après filtrage · Zone pilote 32–36° N / 9–5° O · Altitude barométrique")
-    st.dataframe(frame.reindex(columns=["source", "icao24", "callsign", "event_ts", "UTC", "État", "latitude", "longitude", "altitude_m",
-                       "velocity_mps", "heading_deg", "weather_upper_match", "model_status"]),
-                 column_config={"event_ts": None}, hide_index=True, width="stretch")
+        history = dict(query, icao24=selected["icao24"], source=selected.get("source"))
+        if selected.get("segment_id"):
+            history["segment_id"] = selected["segment_id"]
+        gap = 300 if history["source"] == "adsb.lol" else 180
+        history["event_ts"] = {**query.get("event_ts", {}), "$lte": selected["event_ts"]}
+        points = rows("positions_history", history, "event_ts latitude longitude altitude_m velocity_mps vertical_rate_mps weather_upper_match weather_surface_match", 100)
+        if not points or points[0]["event_ts"] != selected["event_ts"]:
+            points.insert(0, selected)
+        parts = segments(points[:100], gap)
+        with right:
+            flight_card(selected, parts, close, gap)
+    state.map_revision = state.get("map_revision", 0) + 1
+    state.map_ids = set(planes)
+    with canvas:
+        radar(points=[marker(r) for r in planes.values()], selected=state.get(choice) if selected else None,
+              lines=lines(parts), mode=source, night=state.night, key="map_"+source,
+              revision=state.map_revision, on_change=select_marker)
+    with left:
+        st.caption("[adsb.lol](https://www.adsb.lol/) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · ADS-B Exchange · [Open-Meteo](https://open-meteo.com/)")
+        with st.expander("Sources et limites", icon=":material/info:"):
+            st.write("Couverture partielle, usage analytique uniquement. Les vols et la couverture météo suivent les filtres. Alertes et prévisions comptent les événements de la fenêtre avant filtrage. 1 200 appareils maximum. Les disques indiquent une direction inconnue.")
+            st.write(f"Rejeu sur {maximum} s et 6 000 observations maximum. En fin de rejeu, dernière position par appareil et totaux cumulés. Direct actualisé toutes les 10 s.")
+    if planes:
+        flight_list(planes)
 
 
 render()

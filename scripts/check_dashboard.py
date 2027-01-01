@@ -43,13 +43,20 @@ def main():
 
     app.switch_page("views/historical.py").run()
     gold = pd.read_parquet(ROOT / "data/gold_exports/ml_features",
-                           columns=["event_date", "weather_surface_match", "weather_upper_match"])
-    check({
-        "Positions échantillonnées": f"{len(gold):,}".replace(",", " "),
-        "Journées échantillonnées": str(gold.event_date.nunique()),
-        "Couverture météo au sol": f"{gold.weather_surface_match.fillna(False).mean():.1%}",
-        "Couverture en altitude": f"{gold.weather_upper_match.fillna(False).mean():.1%}",
-    })
+                           columns=["event_ts", "event_date", "weather_surface_match", "weather_upper_match"])
+    def check_gold(gold):
+        check({
+            "Positions échantillonnées": f"{len(gold):,}".replace(",", " "),
+            "Journées échantillonnées": str(gold.event_date.nunique()),
+            "Couverture météo au sol": f"{gold.weather_surface_match.fillna(False).mean():.1%}",
+            "Couverture en altitude": f"{gold.weather_upper_match.fillna(False).mean():.1%}",
+        })
+
+    # The radar cursor also applies to historical analytics. Check both scopes.
+    check_gold(gold[gold.event_ts <= app.session_state["replay_ts"]])
+    app.radio[0].set_value("live").run()
+    check_gold(gold)
+    app.radio[0].set_value("replay").run()
     app.switch_page("views/predictions.py").run()
     check({})
     metrics = json.loads((ROOT / "reports/iceberg_ml_metrics.json").read_text())

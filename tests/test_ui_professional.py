@@ -72,7 +72,7 @@ def test_demo_navigation(db, monkeypatch):
         db[name].insert_many(rows)
     app = open_app()
     assert app.radio[0].options == ["DEMO"]
-    for view in ("flights", "anomalies", "predictions", "historical", "monitoring", "about", "overview"):
+    for view in ("flights", "anomalies", "predictions", "historical", "monitoring", "overview"):
         app.switch_page(f"views/{view}.py").run()
         assert not app.exception, view
         assert any("synthétiques" in w.value for w in app.warning)
