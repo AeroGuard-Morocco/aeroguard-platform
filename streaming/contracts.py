@@ -8,7 +8,7 @@ from datetime import datetime
 def validate(row, weather=False):
     if not isinstance(row, dict) or row.get("mode") not in ("live", "demo", "replay"):
         raise ValueError("mode")
-    if row["mode"] == "live" and row.get("source") not in (("open_meteo",) if weather else ("opensky", "adsb.lol")):
+    if row["mode"] == "live" and row.get("source") not in (("open_meteo",) if weather else ("opensky", "adsb.lol", "flyitalyadsb")):
         raise ValueError("source")
     if row["mode"] != "demo" and str(row.get("source", "")).startswith("synthetic"):
         raise ValueError("source")

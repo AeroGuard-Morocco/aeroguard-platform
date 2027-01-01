@@ -1,4 +1,4 @@
-"""adsb.lol / OpenSky -> Kafka  aviation.flights.raw (live mode only).
+"""FlyItalyADSB / adsb.lol / OpenSky -> Kafka  aviation.flights.raw (live mode only).
 
 python -m producers.flight_producer --once
 python -m producers.flight_producer --interval 240
@@ -16,21 +16,26 @@ from producers import adsblol_client
 
 def main(provider=None):
     load_dotenv()
+    provider = provider or os.getenv("FLIGHT_PROVIDER", "flyitalyadsb")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--interval", type=int, default=int(os.getenv('FLIGHT_INTERVAL_S', '180')))
+    parser.add_argument("--interval", type=int, default=int(os.getenv('FLIGHT_INTERVAL_S', '10' if provider == 'flyitalyadsb' else '180')))
     args = parser.parse_args()
-    provider = provider or os.getenv("FLIGHT_PROVIDER", "adsb.lol")
     if provider == "opensky":
         from producers.opensky_client import get_flights
         minimum = 60
+    elif provider == "flyitalyadsb":
+        minimum = adsblol_client.FLY_INTERVAL
+
+        def get_flights():
+            return adsblol_client.get_flights(args.interval, args.once, flyitaly=True)
     elif provider == "adsb.lol":
         minimum = adsblol_client.MIN_INTERVAL
 
         def get_flights():
             return adsblol_client.get_flights(args.interval, args.once)
     else:
-        parser.error("FLIGHT_PROVIDER: adsb.lol ou opensky")
+        parser.error("FLIGHT_PROVIDER: flyitalyadsb, adsb.lol ou opensky")
     if args.interval < minimum:
         parser.error(f"Intervalle minimum {minimum}s")
     producer = Producer({"bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),

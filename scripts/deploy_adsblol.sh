@@ -28,7 +28,7 @@ since=$(date +%s)
 dc up -d --no-deps flight-producer
 for i in {1..15}; do
   sleep 40
-  if dc run --rm --no-deps --user "$(id -u):0" -e FLIGHT_PROVIDER=adsb.lol -e LIVE_CHECK_SINCE="$since" airflow python -m scripts.verify_live_e2e --report reports/ec2_live_e2e.json &&
+  if dc run --rm --no-deps --user "$(id -u):0" -e FLIGHT_PROVIDER=flyitalyadsb -e LIVE_CHECK_SINCE="$since" airflow python -m scripts.verify_live_e2e --report reports/ec2_live_e2e.json &&
      python3 -c 'import json; assert json.load(open("reports/ec2_live_e2e.json"))["ml"] == "PASS"'; then
     exit 0
   fi

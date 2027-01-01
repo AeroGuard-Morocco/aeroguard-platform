@@ -37,11 +37,11 @@ dc logs --tail 30 flight-producer weather-producer mongo-sink
 Après deux collectes ou plus, vérifier les résultats et les horodatages. Depuis le poste client, ouvrir un tunnel avec `ssh -L 8501:127.0.0.1:8501 ubuntu@HOTE_EC2`, puis consulter http://localhost:8501.
 
 ```bash
-dc run --rm --no-deps --user "$(id -u):0" -e FLIGHT_PROVIDER=adsb.lol airflow python -m scripts.verify_live_e2e --report reports/ec2_live_e2e.json
+dc run --rm --no-deps --user "$(id -u):0" -e FLIGHT_PROVIDER=flyitalyadsb airflow python -m scripts.verify_live_e2e --report reports/ec2_live_e2e.json
 cat reports/ec2_live_e2e.json
 ```
 
-Le résultat du transport et le champ ml sont distincts. Exiger PASS pour les deux avant toute annonce de disponibilité des prédictions. Vérifier les correspondances météo de surface et d'altitude, les règles et les alertes stockées. Une absence d'alerte est possible. Les modèles gardent un horizon de 60 s. Deux points adsb.lol du même avion à 300 s maximum permettent les dérivées. Au-delà ou au changement de source, elles restent absentes. Mesurer la précision sur des cibles indépendantes à 60 s avant validation statistique.
+Le résultat du transport et le champ ml sont distincts. Exiger PASS pour les deux avant toute annonce de disponibilité des prédictions. Vérifier les correspondances météo de surface et d'altitude, les règles et les alertes stockées. Une absence d'alerte est possible. Les modèles gardent un horizon de 60 s. Deux points FlyItalyADSB du même avion à 180 s maximum permettent les dérivées. Au-delà ou au changement de source, elles restent absentes. Mesurer la précision sur des cibles indépendantes à 60 s avant validation statistique.
 
 ## Mises à jour
 
@@ -51,8 +51,10 @@ Pour automatiser après accord, protéger main par revue et CI obligatoire. Cré
 
 ## Sources et conformité
 
-La surcharge Compose force adsb.lol. Pour OpenSky, utiliser uniquement docker-compose.yml, définir FLIGHT_PROVIDER=opensky et les identifiants dans .env puis relancer le même service flight-producer. Le script live_session reste un outil OpenSky. Ne jamais publier .env.
+La surcharge Compose force FlyItalyADSB. Renseigner FLYITALYADSB_API_KEY et FLIGHT_INTERVAL_S=10 dans .env avant le lancement. Pour OpenSky, utiliser uniquement docker-compose.yml, définir FLIGHT_PROVIDER=opensky, FLIGHT_INTERVAL_S=180 et les identifiants dans .env puis relancer le même service flight-producer. Le script live_session reste un outil OpenSky. Ne jamais publier .env.
 
-[API adsb.lol](https://www.adsb.lol/docs/open-data/api) sans clé, 500 appels par jour et par IP. À 240 s, au plus 360 appels par 24 h pour cette instance. Le volume adsblol_quota conserve le délai entre redémarrages. Il ne coordonne pas les autres machines sous NAT. Le collecteur utilise le rectangle historique 32–36 N, 9–5 O. Les positions sont datées avec now moins seen_pos. La fenêtre LIVE vaut 600 s par défaut.
+[FlyItalyADSB](https://flyitalyadsb.com/data/api/docs/limits-and-errors/) · 267 840 appels maximum en 31 jours à 10 s par appel. Les trois disques de 500 km couvrent le contour de Tanger à Lagouira. Le volume adsblol_quota conserve le délai entre redémarrages. La fenêtre LIVE vaut 600 s par défaut.
+
+Données de vol [FlyItalyADSB](https://flyitalyadsb.com/), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Les mentions suivantes concernent les anciennes données adsb.lol.
 
 Données aériennes © contributeurs [adsb.lol](https://www.adsb.lol/), sous [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Reprendre la mention et les notices dans les publications et exports concernés. En cas d'usage public d'une base dérivée ou de ses productions, proposer la base dérivée ou les modifications selon les modalités ODbL, conserver l'accès ouvert et vérifier la compatibilité des autres licences. Documenter filtres, conversions et enrichissements. Météo fournie par [Open-Meteo](https://open-meteo.com/), conditions distinctes. Usage analytique uniquement.

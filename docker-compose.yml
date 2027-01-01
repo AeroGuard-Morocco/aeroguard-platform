@@ -41,7 +41,7 @@ services:
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DATABASE: aeroguard_morocco
       DASHBOARD_URL: http://dashboard:8501
-      FLIGHT_PROVIDER: ${FLIGHT_PROVIDER:-adsb.lol}
+      FLIGHT_PROVIDER: ${FLIGHT_PROVIDER:-flyitalyadsb}
       AEROGUARD_REPLAY_DATE: ${AEROGUARD_REPLAY_DATE:-2024-06-01}
       FLINK_REST_URL: http://flink-jobmanager:8081
       SPARK_MASTER: "local[2]"
@@ -114,8 +114,9 @@ services:
     command: ["python", "-m", "producers.flight_producer"]
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
-      FLIGHT_PROVIDER: ${FLIGHT_PROVIDER:-adsb.lol}
-      FLIGHT_INTERVAL_S: ${FLIGHT_INTERVAL_S:-180}
+      FLIGHT_PROVIDER: ${FLIGHT_PROVIDER:-flyitalyadsb}
+      FLIGHT_INTERVAL_S: ${FLIGHT_INTERVAL_S:-10}
+      FLYITALYADSB_API_KEY: ${FLYITALYADSB_API_KEY:-}
       ADSB_STATE_DIR: /var/lib/adsblol
       OPENSKY_CLIENT_ID: ${OPENSKY_CLIENT_ID:-}
       OPENSKY_CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET:-}

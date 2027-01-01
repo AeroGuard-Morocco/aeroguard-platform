@@ -166,12 +166,14 @@ def render():
     if source == "live":
         state.map_read_utc = query["event_ts"]["$lte"]
         query["event_ts"]["$gte"] = state.map_read_utc - state.age
-    records = rows("positions_history" if historical else "positions_current", query, MAP, 6000 if historical else 1200)
+    records = rows("positions_history" if historical else "positions_current", query, MAP, 6000 if historical else (0 if source == "live" else 1200))
     if end and not historical and not records:
         records = rows("positions_history", query, MAP, 6000)
     if source == "live":
         records = [r for r in records if contains(r.get("latitude"), r.get("longitude"))]
-    planes = dict(list(aircraft(records, state.alt, state.speed, state.flagged, state.weather).items())[:1200])
+    planes = aircraft(records, state.alt, state.speed, state.flagged, state.weather)
+    if source != "live":
+        planes = dict(list(planes.items())[:1200])
     last = records[0]["event_ts"] if records else None
     if not last and source == "live":
         last = data.latest({**query, "event_ts":{"$lte":state.map_read_utc}})
@@ -214,10 +216,10 @@ def render():
     with left:
         if source == "live":
             st.caption("Tanger – Lagouira · Positions reçues dans le périmètre terrestre. "
-                       "ADSB.lol parcourt trois zones en environ 9 min par défaut. Couverture variable.")
-        st.caption("[adsb.lol](https://www.adsb.lol/) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · ADS-B Exchange · [Open-Meteo](https://open-meteo.com/)")
+                       "FlyItalyADSB parcourt trois zones en environ 30 s par défaut. Couverture variable.")
+        st.caption("[FlyItalyADSB](https://flyitalyadsb.com/) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [adsb.lol](https://www.adsb.lol/) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · ADS-B Exchange · [Open-Meteo](https://open-meteo.com/)")
         with st.expander("Sources et limites", icon=":material/info:"):
-            st.write("Couverture partielle, usage analytique uniquement. Les vols et la couverture météo suivent les filtres. Alertes et prévisions comptent les événements de la fenêtre avant filtrage. 1 200 appareils maximum. Les disques indiquent une direction inconnue.")
+            st.write("Couverture partielle, usage analytique uniquement. Les vols et la couverture météo suivent les filtres. Alertes et prévisions comptent les événements de la fenêtre avant filtrage. Hors direct, 1 200 appareils maximum. Les disques indiquent une direction inconnue.")
             st.write(f"Rejeu sur {maximum} s et 6 000 observations maximum. En fin de rejeu, dernière position par appareil et totaux cumulés. Direct actualisé toutes les 10 s.")
     if planes:
         flight_list(planes)
