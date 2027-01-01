@@ -11,7 +11,7 @@ from dashboard.components.ui import heading
 from dashboard.freshness import selection
 from dashboard.services.data import ROOT, demo, gold_path, report, rows, summary, utc
 
-heading("Pipeline Monitoring", "Disponibilité technique, événements réels et qualité des données sont contrôlés séparément.", "monitor_heart")
+heading("Supervision des pipelines", "Disponibilité technique, événements réels et qualité des données sont contrôlés séparément.", "monitor_heart")
 
 
 @st.cache_data(ttl=25, show_spinner=False)

@@ -2,11 +2,11 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from dashboard.components.ui import feed, heading
+from dashboard.components.ui import chart, feed, heading
 from dashboard.services.analysis import prediction_table, target_time
 from dashboard.services.data import PRED, demo, report, rows, utc, window
 
-heading("ML Predictions", "Les valeurs futures sont estimées. Les mesures reçues à l’échéance sont indiquées séparément.", "model_training")
+heading("Prédictions ML", "Les valeurs futures sont estimées. Les mesures reçues à l’échéance sont indiquées séparément.", "model_training")
 
 
 @feed
@@ -17,8 +17,8 @@ def stream():
     if not predictions:
         st.info("Aucune prédiction disponible. Vérifiez le bundle et les mesures de deux positions successives espacées de 300 s au maximum pour adsb.lol ou de 180 s pour les autres sources.")
         return
-    pairs = [{"icao24": p["icao24"], "event_ts": target_time(p)} for p in predictions if target_time(p)]
-    observed = rows("positions_history", {**query, "$or": pairs}, "icao24 event_ts altitude_m velocity_mps", 200) if pairs else []
+    pairs = [{"source": p.get("source"), "icao24": p["icao24"], "event_ts": target_time(p)} for p in predictions if target_time(p)]
+    observed = rows("positions_history", {**query, "$or": pairs}, "source icao24 event_ts altitude_m velocity_mps", 200) if pairs else []
     table = pd.DataFrame(prediction_table(predictions, observed))
     table["Observation UTC"] = table.event_ts.map(utc)
     table["Échéance UTC"] = table.target_ts.map(lambda t: utc(t) if pd.notna(t) else "—")
@@ -41,7 +41,7 @@ def stream():
         st.dataframe(selected, hide_index=True, width="stretch", height=200, column_config=fmt)
         compared = selected.dropna(subset=["Mesure future", "Prévision"])
         if not compared.empty:
-            st.plotly_chart(px.scatter(compared, x="Mesure future", y="Prévision", hover_name="ICAO24",
+            chart(px.scatter(compared, x="Mesure future", y="Prévision", hover_name="ICAO24",
                                        title=label + " · Comparaison à échéance exacte"), width="stretch")
     st.caption("Une variante vide indique une information non enregistrée. Le choix du modèle d’anomalie ne détermine pas celui de la régression.")
 
@@ -79,7 +79,7 @@ else:
         for col, metric in zip(st.columns(3), ["RMSE", "MAE", "Gain (%)"]):
             fig = px.bar(data, x="Modèle", y=metric, color="Modèle", text_auto=".3f", height=260)
             fig.update_layout(showlegend=False, margin=dict(t=25, b=10))
-            col.plotly_chart(fig, key=task+metric, width="stretch")
+            chart(fig, host=col, key=task+metric, width="stretch")
     st.markdown("#### Isolation Forest")
     st.caption("Seuil au 99e percentile de validation. Sans incidents étiquetés, le taux de signalement ne mesure pas la précision.")
     st.dataframe([{"Variante": k, **v} for k, v in evaluation["anomaly"].items() if isinstance(v, dict)], hide_index=True)

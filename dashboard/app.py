@@ -1,5 +1,4 @@
-"""AeroGuard entry point. Data access lives in dashboard.services."""
-import os
+"""AeroGuard Morocco · navigation and per-session presentation."""
 import sys
 from pathlib import Path
 
@@ -9,44 +8,36 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from dashboard.services.data import demo
+from dashboard.components.navigation import page_header, setup
+from dashboard.services.data import demo, mode, utc
 
 st.set_page_config(page_title="AeroGuard Morocco", page_icon=":material/flight:", layout="wide")
-sections = {
-    "Opérations": [("overview", "Vue d’ensemble", "space_dashboard"),
-                  ("flights", "Live Flight Monitoring", "flight"),
-                  ("anomalies", "Anomaly Intelligence", "troubleshoot")],
-    "Analyses": [("predictions", "ML Predictions", "model_training"),
-                 ("historical", "Historical Analytics", "query_stats")],
-    "Plateforme": [("monitoring", "Pipeline Monitoring", "monitor_heart"),
-                   ("about", "About & Architecture", "account_tree")],
-}
-pages = {name: [st.Page(f"views/{file}.py", title=title, icon=f":material/{icon}:",
-                        default=file == "overview") for file, title, icon in entries]
-         for name, entries in sections.items()}
-page = st.navigation(pages, expanded=True)
+routes = [
+    ("overview", "Vue d’ensemble", "space_dashboard"),
+    ("flights", "Radar aérien", "radar"),
+    ("anomalies", "Anomalies", "warning"),
+    ("predictions", "Prédictions", "online_prediction"),
+    ("historical", "Historique", "query_stats"),
+    ("monitoring", "Supervision", "monitor_heart"),
+]
+pages = [st.Page(f"views/{path}.py", title=title, icon=f":material/{icon}:",
+                 default=path == "overview") for path, title, icon in routes]
+legacy = st.Page("views/about.py", title="Accueil")
+page = st.navigation([*pages, legacy], position="hidden")
+setup()
 with st.sidebar:
-    options = ["demo"] if demo() else ["live", "replay"]
-    selected = st.radio("Source des observations", options, format_func=str.upper,
-                        key="traffic_mode", horizontal=True)
-    if selected == "live":
-        st.caption(f"Fenêtre {os.getenv('LIVE_MAX_AGE_S', '600')} s · [adsb.lol](https://www.adsb.lol/) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · Affichage toutes les 10 s")
-with st.container(horizontal=True, vertical_alignment="center"):
-    st.markdown("### :material/flight_takeoff: AeroGuard Morocco")
-    if page.title == "Historical Analytics" and not demo():
-        st.badge("GOLD · HISTORIQUE", color="blue")
-    elif page.title in ("Pipeline Monitoring", "About & Architecture") and not demo():
-        st.badge("PLATEFORME", color="blue")
-    elif selected == "live":
-        st.badge("OBSERVATIONS", color="blue")
-    else:
-        st.badge(selected.upper(), color={"live": "blue", "demo": "orange", "replay": "violet"}[selected])
-st.caption("Aviation Intelligence & Anomaly Analytics")
+    st.html("""<div class="brand"><span class="brand-icon" aria-hidden="true">✈</span>
+    <div>AeroGuard <span>Morocco</span></div></div>""")
+    for i, link in enumerate(pages):
+        if i in (0, 3, 5):
+            st.html(f'<div class="nav-label">{ {0:"Opérations",3:"Analyses",5:"Plateforme"}[i] }</div>')
+        with st.container(key="current-route" if page.title == link.title else "nav-"+str(i)):
+            st.page_link(link, width="stretch")
 if demo():
     st.warning("DEMO · Données et trajectoires synthétiques. Aucune observation réelle.")
-elif selected == "replay" and page.title not in ("Pipeline Monitoring", "About & Architecture", "Historical Analytics"):
-    st.caption("REPLAY · Échantillon historique ADS-B Exchange, indépendant du flux en direct.")
-with st.sidebar:
-    st.caption("ENSIAS · Business Intelligence & Analytics")
-    st.caption("Prototype académique · Usage analytique uniquement. Aucun contrôle aérien certifié.")
+if page.title != "Radar aérien":
+    st.session_state.playing = False
+    page_header()
+    if mode() == "replay" and page.title in {"Vue d’ensemble", "Prédictions", "Anomalies"} and "replay_ts" in st.session_state:
+        st.caption(f"Rejeu arrêté au {utc(st.session_state.replay_ts)} UTC · Curseur réglable dans le radar.")
 page.run()
