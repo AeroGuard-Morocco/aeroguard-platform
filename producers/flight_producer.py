@@ -18,7 +18,7 @@ def main(provider=None):
     load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--interval", type=int, default=int(os.getenv('FLIGHT_INTERVAL_S', '240')))
+    parser.add_argument("--interval", type=int, default=int(os.getenv('FLIGHT_INTERVAL_S', '180')))
     args = parser.parse_args()
     provider = provider or os.getenv("FLIGHT_PROVIDER", "adsb.lol")
     if provider == "opensky":

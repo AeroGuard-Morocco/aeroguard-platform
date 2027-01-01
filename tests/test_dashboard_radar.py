@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+from pathlib import Path
+
 import mongomock
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -55,7 +57,7 @@ def replay(monkeypatch, tmp_path):
     db.positions_history.insert_many([before, future])
     for name in ["positions_current", "predictions", "alerts"]:
         db[name].insert_one(future.copy())
-    app = AppTest.from_file("dashboard/app.py", default_timeout=30).run()
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard/app.py"), default_timeout=30).run()
     app.radio[0].set_value("replay").run()
     app.switch_page("views/flights.py").run()
     assert not app.exception

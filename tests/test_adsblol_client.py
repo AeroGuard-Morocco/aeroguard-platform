@@ -8,7 +8,7 @@ from producers import adsblol_client as api
 from streaming.contracts import validate
 from streaming.scoring_core import ModelBundle, enrich_event, score_flight
 
-AC = dict(hex="ABC012", flight=" RAM1 ", lat=34, lon=-7, seen_pos=2.5,
+AC = dict(hex="ABC012", flight=" RAM1 ", lat=33.5, lon=-7, seen_pos=2.5,
           alt_baro=30000, alt_geom=31000, gs=360, baro_rate=-1000, track=359)
 
 
@@ -98,7 +98,7 @@ def test_timeout_and_recovery(monkeypatch, tmp_path):
 
     monkeypatch.setattr(api.requests, "get", fetch)
     assert len(api.get_flights()) == 1
-    assert times[1] - times[0] == 480
+    assert times[1] - times[0] == 360
 
 
 def test_recent_sources_and_mongo():
@@ -134,3 +134,32 @@ def test_kafka_routing(provider, monkeypatch):
     assert call.args == ("aviation.flights.raw",)
     assert call.kwargs["key"] == "abc012"
     assert json.loads(call.kwargs["value"])["source"] == provider
+
+
+def test_national_coverage():
+    from producers.coverage_area import OUTLINE
+    from producers.opensky_client import normalize
+    for lat, lon in [(35.76, -5.81), (34.68, -1.91), (27.15, -13.2),
+                     (23.72, -15.96), (20.84, -17.08), OUTLINE[0]]:
+        assert rows(lat=lat, lon=lon)
+        state = ["abc123", "RAM1", "", 123, None, lon, lat] + [None] * 10
+        assert normalize({"states": [state]})
+    for lat, lon in [(28, -15), (23, -8), (34, -7), (35, -1.2)]:
+        assert not rows(lat=lat, lon=lon)
+    for lat, lon in OUTLINE:
+        assert min(math.hypot(60.2 * (lat - y), 56.5 * (lon - x))
+                   for y, x in api.CENTERS) < api.RADIUS_NM
+
+
+def test_sector_rotation(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    monkeypatch.setenv("ADSB_STATE_DIR", str(tmp_path))
+    response = Mock(status_code=200)
+    response.json.return_value = {"now": 1700000000, "ac": [AC]}
+    fetch = Mock(return_value=response)
+    monkeypatch.setattr(api.requests, "get", fetch)
+    for _ in range(4):
+        assert api.get_flights(once=True)
+        (tmp_path / "next").unlink()
+    urls = [call.args[0] for call in fetch.call_args_list]
+    assert len(set(urls[:3])) == 3 and urls[0] == urls[3]

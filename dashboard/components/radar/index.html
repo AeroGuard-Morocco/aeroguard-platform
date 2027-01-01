@@ -46,6 +46,8 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 button:focus-visible,.marker:focus-visible{outline:3px solid #3887ff}
 #warning{top:90px}
 @media(max-width:590px){button span{display:none}#legend{gap:8px;font-size:11px}}
+.town{font:600 11px/16px system-ui;white-space:nowrap;color:#123b48;text-shadow:0 0 4px white}
+.dark .town{color:#d5f7ff;text-shadow:0 0 4px #092137}
 </style>
 <div id="map"></div>
 <div id="tools"></div>
@@ -53,16 +55,26 @@ button:focus-visible,.marker:focus-visible{outline:3px solid #3887ff}
 <script src="leaflet.js"></script>
 <script>
 const send = (type, extra={}) => parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...extra},location.origin)
-const map = L.map('map',{zoomControl:false,minZoom:2,maxZoom:18,worldCopyJump:true})
+const map = L.map('map',{zoomSnap:0.1,zoomControl:false,minZoom:2,maxZoom:18,worldCopyJump:true})
 L.control.zoom({position:'topright',zoomInTitle:'Zoom avant',zoomOutTitle:'Zoom arrière'}).addTo(map)
 const warning = document.querySelector('#warning')
 const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 })
 tiles.on('loading',()=>warning.hidden=true).on('tileerror',()=>warning.hidden=false).addTo(map)
+const area = L.polygon([],{interactive:false,color:'#00ac99',weight:2,fillOpacity:1,smoothFactor:0.3})
+const towns = L.layerGroup()
+for(const [name,lat,lon] of [
+ ['Tanger',35.76,-5.81],['Oujda',34.68,-1.91],['Rabat',34.02,-6.84],
+ ['Casablanca',33.57,-7.59],['Fès',34.03,-5],['Marrakech',31.63,-8],
+ ['Agadir',30.42,-9.6],['Laâyoune',27.15,-13.2],['Dakhla',23.7,-15.94],
+ ['Lagouira',20.84,-17.08]]){
+ L.marker([lat,lon],{interactive:false,keyboard:false,pane:'overlayPane',
+   icon:L.divIcon({className:'town',html:'• '+name,iconAnchor:[2,8]})}).addTo(towns)
+}
 const markers = new Map(), trails = L.layerGroup().addTo(map)
 let mode, args
-function reset(){following=false;follow.setAttribute('aria-pressed','false');map.setView([33.7,-6.95], map.getSize().x < 480 ? 5 : 6)}
+function reset(){following=false;follow.setAttribute('aria-pressed','false');map.fitBounds(area.getBounds(),{paddingTopLeft:[36,66],paddingBottomRight:[36,58]})}
 function control(id,title,path,action){
  const button=document.createElement('button')
  button.id=id
@@ -91,7 +103,7 @@ document.addEventListener('fullscreenchange',()=>{
 map.on('dragstart',()=>{following=false;follow.setAttribute('aria-pressed','false')})
 map.on('moveend',()=>{
  const {lat,lng}=map.getCenter()
- try{sessionStorage.setItem('ag-camera-'+mode,JSON.stringify([lat,lng,map.getZoom()]))}catch{}
+ try{sessionStorage.setItem('ag-country-camera-'+mode,JSON.stringify([lat,lng,map.getZoom()]))}catch{}
 })
 function draw(){
  document.body.classList.toggle('dark',!!args.night)
@@ -163,10 +175,15 @@ window.addEventListener('message',e=>{
  if(e.source!==parent || e.origin!==location.origin || e.data.type!=='streamlit:render')return
  args=e.data.args
  resize()
+ if(!map.hasLayer(area)){
+   area.setLatLngs(args.outline).addTo(map)
+   towns.addTo(map)
+ }
+ area.setStyle({fillColor:args.night?'#143649':'#e0f3ed'})
  if(mode!==args.mode){
    mode=args.mode
    let camera
-   try{camera=JSON.parse(sessionStorage.getItem('ag-camera-'+mode))}catch{}
+   try{camera=JSON.parse(sessionStorage.getItem('ag-country-camera-'+mode))}catch{}
    if(camera)map.setView(camera.slice(0,2),camera[2])
    else reset()
  }
