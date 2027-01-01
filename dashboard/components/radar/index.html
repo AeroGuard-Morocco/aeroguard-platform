@@ -14,7 +14,7 @@ body{margin:0;font:13px system-ui;color:white}
 button{position:absolute;right:12px;top:86px;cursor:pointer;font:inherit}
 #legend,#warning{position:absolute;left:12px;bottom:26px;pointer-events:none;font-size:12px}
 #warning{top:12px;bottom:auto;right:55px;width:fit-content;color:#ffda88}
-.leaflet-tile-pane{opacity:.82;filter:invert(1) hue-rotate(180deg) grayscale(.85) brightness(.9) contrast(.95)}
+.leaflet-tile-pane{opacity:.82;filter:invert(1) hue-rotate(180deg) grayscale(.45) brightness(.9) contrast(.95)}
 .marker{color:#ffd43b;filter:drop-shadow(0 1px 2px #000)}
 .marker.selected{color:#00e1cc}
 .marker.selected:before,.marker.alert:before{content:"";position:absolute;inset:-5px;border:2px solid currentColor;border-radius:50%}
@@ -25,7 +25,7 @@ button{position:absolute;right:12px;top:86px;cursor:pointer;font:inherit}
 
 :root{--panel:#ffffffef;--ink:#10243c;--edge:#cfdeeb;--accent:#007c73;--danger:#bd294b}
 body.dark{--panel:#10243aee;--ink:#eff6ff;--edge:#325274;--accent:#42e4cc;--danger:#ff889e}
-body:not(.dark) .leaflet-tile-pane{opacity:1;filter:saturate(.55) contrast(.93)}
+body:not(.dark) .leaflet-tile-pane{opacity:1;filter:saturate(.82) contrast(.96)}
 .marker svg{stroke:#352b14;stroke-width:1.1;paint-order:stroke}
 .marker.selected:before{box-shadow:0 0 0 7px #04d6bb40,0 0 18px #00e1cc}
 .marker.selected span{font-weight:700;background:#082c36;padding:3px 6px}
@@ -36,8 +36,17 @@ body:not(.dark) .leaflet-tile-pane{opacity:1;filter:saturate(.55) contrast(.93)}
 .leaflet-control-attribution a{color:var(--accent)}
 .leaflet-tooltip:before{display:none}
 #legend{display:flex;gap:14px;flex-wrap:wrap;padding:9px 12px}
-#legend span:first-of-type{color:var(--accent)}
-#legend span:last-child,#warning{color:var(--danger)!important}
+#legend{align-items:center;bottom:32px;font-weight:600}
+#legend strong{font-variant-numeric:tabular-nums;border-right:1px solid var(--edge);padding-right:10px}
+#legend span{display:flex;align-items:center;gap:6px}
+#legend span:before{content:"";width:9px;height:9px;border-radius:50%;background:#ffd43b;box-shadow:0 0 0 1px #83580080}
+#legend .selected:before{background:#00d6bd;box-shadow:0 0 0 1px #007569}
+#legend .alert:before{background:#ef4657;box-shadow:none}
+#tools button,#legend{box-shadow:0 3px 14px #071a3430}
+#tools button{min-height:40px}
+.marker span{color:white;letter-spacing:.03em;border-radius:5px;padding:3px 6px}
+.leaflet-tooltip{padding:9px 12px;font-weight:600}
+#legend .alert,#warning{color:var(--danger)!important}
 #tools{position:absolute;top:12px;left:12px;right:52px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
 button{position:static;pointer-events:auto;display:flex;align-items:center;gap:6px;padding:9px;font-weight:600}
 button[hidden]{display:none}
@@ -45,9 +54,7 @@ button[aria-pressed=true],button:hover{background:#007d76!important;color:white!
 button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 button:focus-visible,.marker:focus-visible{outline:3px solid #3887ff}
 #warning{top:90px}
-@media(max-width:590px){button span{display:none}#legend{gap:8px;font-size:11px}}
-.town{font:600 11px/16px system-ui;white-space:nowrap;color:#123b48;text-shadow:0 0 4px white}
-.dark .town{color:#d5f7ff;text-shadow:0 0 4px #092137}
+@media(max-width:740px){button span{display:none}#legend{gap:8px;font-size:11px;max-width:calc(100% - 50px)}}
 .region{display:flex;align-items:center;justify-content:center;text-align:center;
  font:600 11px/13px system-ui;color:#103948;text-shadow:0 0 3px white,0 0 5px white,0 0 7px white}
 .dark .region{color:white;text-shadow:0 0 3px #092137,0 0 6px #092137}
@@ -65,16 +72,7 @@ const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
  attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 })
 tiles.on('loading',()=>warning.hidden=true).on('tileerror',()=>warning.hidden=false).addTo(map)
-const area = L.polygon([],{interactive:false,color:'#00ac99',weight:2,fillOpacity:1,smoothFactor:0.3})
-const towns = L.layerGroup()
-for(const [name,lat,lon] of [
- ['Tanger',35.76,-5.81],['Oujda',34.68,-1.91],['Rabat',34.02,-6.84],
- ['Casablanca',33.57,-7.59],['Fès',34.03,-5],['Marrakech',31.63,-8],
- ['Agadir',30.42,-9.6],['Laâyoune',27.15,-13.2],['Dakhla',23.7,-15.94],
- ['Lagouira',20.84,-17.08]]){
- L.marker([lat,lon],{interactive:false,keyboard:false,pane:'overlayPane',
-   icon:L.divIcon({className:'town',html:'• '+name,iconAnchor:[2,8]})}).addTo(towns)
-}
+const area = L.polygon([],{interactive:false,color:'#425b73',weight:1.5,fill:false,smoothFactor:0.3})
 const markers = new Map(), trails = L.layerGroup().addTo(map)
 let mode, args
 function reset(){following=false;follow.setAttribute('aria-pressed','false');map.fitBounds(area.getBounds(),{paddingTopLeft:[36,66],paddingBottomRight:[36,58]})}
@@ -89,6 +87,11 @@ function control(id,title,path,action){
  return button
 }
 control('home','Maroc','M12 2v5m0 10v5M2 12h5m10 0h5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',reset)
+const regionButton=control('regions','Régions','M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',()=>{
+ regionButton.setAttribute('aria-pressed',String(regionButton.getAttribute('aria-pressed')!=='true'))
+ labelRegions()
+})
+regionButton.setAttribute('aria-pressed','false')
 const locate=control('locate','Centrer','M3 11L21 3l-8 18-2-8z')
 let showTrail=true, following=false
 const trail=control('trail','Trajectoire','M4 19C4 4 20 20 20 5M16 5h4v4',()=>{showTrail=!showTrail;draw()})
@@ -121,9 +124,7 @@ const regions = [
 const labels=L.layerGroup().addTo(map)
 function labelRegions(){
  labels.clearLayers()
- const zoom=map.getZoom()
- if(zoom>=8)towns.addTo(map)
- else towns.remove()
+ if(regionButton.getAttribute('aria-pressed')!=='true')return
  const size=map.getSize()
  const bottom=[54,54]
  const side=[0,1,1,0,1,0,0,1,0,0,1,1]
@@ -199,8 +200,16 @@ function draw(){
    marker.unbindTooltip().bindTooltip(tip).setZIndexOffset(selected?2000:p.alert?1000:0)
  }
  for(const [id,m] of markers) if(!active.has(id)){m.remove();markers.delete(id)}
- document.querySelector('#legend').innerHTML='● Observé <span>◉ Sélection</span><span>⚠ Alerte</span>'
+ updateLegend()
 }
+function updateLegend(){
+ if(!args || args.density)return
+ const bounds=map.getBounds()
+ const count=args.points.filter(p=>bounds.contains(p.xy)).length
+ document.querySelector('#legend').innerHTML='<strong>'+count+(count>1?' vols visibles':' vol visible')+
+   '</strong><span>Observé</span><span class="selected">Sélection</span><span class="alert">Alerte</span>'
+}
+map.on('moveend',updateLegend)
 map.on('zoomend',()=>{if(args)draw()})
 function resize(){
  const height=document.fullscreenElement?innerHeight:(innerWidth<480?430:args?.density?480:args?.selected?760:650)
@@ -216,7 +225,7 @@ window.addEventListener('message',e=>{
  if(!map.hasLayer(area)){
    area.setLatLngs(args.outline).addTo(map)
  }
- area.setStyle({fillColor:args.night?'#143649':'#e0f3ed'})
+ area.setStyle({color:args.night?'#a2b8cd':'#425b73'})
  if(mode!==args.mode){
    mode=args.mode
    reset()
