@@ -65,7 +65,8 @@ if {"latitude", "longitude"} <= set(data):
         cells = geo.round(1).value_counts().head(2000)
         st.markdown("#### Densité géographique")
         st.caption("Nombre de positions par maille de 0,1° · 2 000 mailles les plus observées au maximum · Zones vides sans mesure.")
-        radar(mode="gold", night=st.session_state.night, density=[dict(xy=list(xy), count=int(n)) for xy, n in cells.items()], key="gold_map")
+        from producers.coverage_area import OUTLINE
+        radar(outline=OUTLINE, mode="gold", night=st.session_state.night, density=[dict(xy=list(xy), count=int(n)) for xy, n in cells.items()], key="gold_map")
 daily = data.groupby("event_date").agg(positions=("icao24", "size"), avions=("icao24", "nunique"),
     température_moyenne_C=("temperature_2m", "mean"), vent_moyen_ms=("wind_speed_10m", "mean")).reset_index()
 metric = st.radio("Trafic journalier", ["Appareils distincts", "Positions"], horizontal=True, key="traffic_series")

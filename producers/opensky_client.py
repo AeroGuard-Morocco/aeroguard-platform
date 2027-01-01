@@ -3,6 +3,7 @@ import time
 import hashlib
 import requests
 from dotenv import load_dotenv
+from producers.coverage_area import BOUNDS, contains
 
 load_dotenv()
 
@@ -75,22 +76,19 @@ def _fetch():
         headers={
             "Authorization": f"Bearer {get_token()}"
         },
-        #les ligne oriz et ver de maroc pour player les aeroports maroccains
-        params={
-            "lamin": 32,
-            "lamax": 36,
-            "lomin": -9,
-            "lomax": -5
-        },
+        params=BOUNDS,
         timeout=30
     )
 
     response.raise_for_status()
+    return normalize(response.json())
+
+
+def normalize(payload):
     flights = []
+    for s in payload.get("states") or []:
 
-    for s in response.json().get("states") or []:
-
-        if len(s) < 17 or not s[0] or s[3] is None or s[5] is None or s[6] is None:
+        if len(s) < 17 or not s[0] or s[3] is None or not contains(s[6], s[5]):
             continue
 
         event_id = hashlib.sha256(

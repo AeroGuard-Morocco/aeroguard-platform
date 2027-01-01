@@ -1,4 +1,4 @@
-"""One snapshot for the original 32..36 N, 9..5 W rectangle."""
+"""Rotate three overlapping searches under one shared request quota."""
 import hashlib
 import math
 import os
@@ -9,7 +9,10 @@ from pathlib import Path
 
 import requests
 
-URL = "https://api.adsb.lol/v2/point/34/-7/180"
+from producers.coverage_area import contains
+
+CENTERS = ((32.7, -5), (29.4, -10.3), (23.5, -14.4))
+RADIUS_NM = 250
 MIN_INTERVAL = 173  # ceil(86400 / 500)
 
 
@@ -31,7 +34,7 @@ def normalize(payload):
         lat, lon = number(ac.get("lat")), number(ac.get("lon"))
         age = number(ac.get("seen_pos"))
         if (not isinstance(ac.get("hex"), str) or not re.fullmatch("[0-9a-f]{6}", code)
-                or lat is None or lon is None or not (32 <= lat <= 36 and -9 <= lon <= -5)
+                or lat is None or lon is None or not contains(lat, lon)
                 or age is None or not 0 <= age <= 600 or now <= age):
             continue
         ts = int(now - age)
@@ -58,7 +61,7 @@ def retry_delay(status, header, failures, interval):
     return max(interval, floor, delay, min(3600, interval * 2 ** min(failures, 6)))
 
 
-def get_flights(interval=240, once=False):
+def get_flights(interval=180, once=False):
     # Shared volume on EC2. Reserve each attempt before network I/O.
     state = Path(os.getenv("ADSB_STATE_DIR", str(Path.home() / ".aeroguard-adsblol")))
     state.mkdir(parents=True, exist_ok=True)
@@ -89,11 +92,18 @@ def get_flights(interval=240, once=False):
             reserve(interval)
             response = None
             try:
-                response = requests.get(URL, timeout=(8, 30), allow_redirects=False)
+                cursor = state / "sector"
+                index = int(cursor.read_text()) % len(CENTERS) if cursor.exists() else 0
+                lat, lon = CENTERS[index]
+                url = f"https://api.adsb.lol/v2/point/{lat}/{lon}/{RADIUS_NM}"
+                response = requests.get(url, timeout=(8, 30), allow_redirects=False)
                 if response.status_code != 200:
                     raise requests.HTTPError(str(response.status_code))
                 rows = list(normalize(response.json()))
                 reserve(interval)
+                tmp = state / "sector.tmp"
+                tmp.write_text(str((index + 1) % len(CENTERS)))
+                tmp.replace(cursor)
                 return rows
             except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError):
                 failures += 1

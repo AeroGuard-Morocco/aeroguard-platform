@@ -12,6 +12,7 @@ from dashboard.components.flight import flight_card, marker, radar
 from dashboard.components.navigation import header
 from dashboard.components.ui import chart, feed, metrics
 from dashboard.services import data
+from producers.coverage_area import OUTLINE, contains
 from dashboard.services.data import MAP, mode, rows, utc, window
 from dashboard.services.radar import ALTITUDE, SPEED, aircraft, lines, segments
 
@@ -168,6 +169,8 @@ def render():
     records = rows("positions_history" if historical else "positions_current", query, MAP, 6000 if historical else 1200)
     if end and not historical and not records:
         records = rows("positions_history", query, MAP, 6000)
+    if source == "live":
+        records = [r for r in records if contains(r.get("latitude"), r.get("longitude"))]
     planes = dict(list(aircraft(records, state.alt, state.speed, state.flagged, state.weather).items())[:1200])
     last = records[0]["event_ts"] if records else None
     if not last and source == "live":
@@ -205,10 +208,13 @@ def render():
     state.map_revision = state.get("map_revision", 0) + 1
     state.map_ids = set(planes)
     with canvas:
-        radar(points=[marker(r) for r in planes.values()], selected=state.get(choice) if selected else None,
+        radar(outline=OUTLINE, points=[marker(r) for r in planes.values()], selected=state.get(choice) if selected else None,
               lines=lines(parts), mode=source, night=state.night, key="map_"+source,
               revision=state.map_revision, on_change=select_marker)
     with left:
+        if source == "live":
+            st.caption("Tanger – Lagouira · Positions reçues dans le périmètre terrestre. "
+                       "ADSB.lol parcourt trois zones en environ 9 min par défaut. Couverture variable.")
         st.caption("[adsb.lol](https://www.adsb.lol/) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) · ADS-B Exchange · [Open-Meteo](https://open-meteo.com/)")
         with st.expander("Sources et limites", icon=":material/info:"):
             st.write("Couverture partielle, usage analytique uniquement. Les vols et la couverture météo suivent les filtres. Alertes et prévisions comptent les événements de la fenêtre avant filtrage. 1 200 appareils maximum. Les disques indiquent une direction inconnue.")
