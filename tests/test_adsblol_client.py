@@ -163,3 +163,22 @@ def test_sector_rotation(tmp_path, monkeypatch):
         (tmp_path / "next").unlink()
     urls = [call.args[0] for call in fetch.call_args_list]
     assert len(set(urls[:3])) == 3 and urls[0] == urls[3]
+
+
+def test_flyitaly(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    monkeypatch.setenv("ADSB_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("FLYITALYADSB_API_KEY", "test-token")
+    response = Mock(status_code=200)
+    response.json.return_value = {"now": 1700000000, "ac": [AC]}
+    fetch = Mock(return_value=response)
+    monkeypatch.setattr(api.requests, "get", fetch)
+    row, = api.get_flights(10, once=True, flyitaly=True)
+    validate(row)
+    assert row["source"] == "flyitalyadsb"
+    assert fetch.call_args.args[0] == "https://api.flyitalyadsb.com/v2/lat/32.7/lon/-5/dist/500"
+    assert fetch.call_args.kwargs["headers"] == {"X-Api-Key": "test-token"}
+    assert not fetch.call_args.kwargs["allow_redirects"]
+    assert 31 * 86400 / api.FLY_INTERVAL <= 300000
+    with pytest.raises(RuntimeError, match="Quota"):
+        api.get_flights(10, once=True, flyitaly=True)

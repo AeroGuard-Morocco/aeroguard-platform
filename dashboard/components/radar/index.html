@@ -48,6 +48,9 @@ button:focus-visible,.marker:focus-visible{outline:3px solid #3887ff}
 @media(max-width:590px){button span{display:none}#legend{gap:8px;font-size:11px}}
 .town{font:600 11px/16px system-ui;white-space:nowrap;color:#123b48;text-shadow:0 0 4px white}
 .dark .town{color:#d5f7ff;text-shadow:0 0 4px #092137}
+.region{display:flex;align-items:center;justify-content:center;text-align:center;
+ font:600 11px/13px system-ui;color:#103948;text-shadow:0 0 3px white,0 0 5px white,0 0 7px white}
+.dark .region{color:white;text-shadow:0 0 3px #092137,0 0 6px #092137}
 </style>
 <div id="map"></div>
 <div id="tools"></div>
@@ -101,10 +104,45 @@ document.addEventListener('fullscreenchange',()=>{
  resize()
 })
 map.on('dragstart',()=>{following=false;follow.setAttribute('aria-pressed','false')})
-map.on('moveend',()=>{
- const {lat,lng}=map.getCenter()
- try{sessionStorage.setItem('ag-country-camera-'+mode,JSON.stringify([lat,lng,map.getZoom()]))}catch{}
-})
+const regions = [
+ ['Tanger-Tétouan-Al Hoceïma',35.25,-5.35],
+ ['Oriental',33.6,-2.6],
+ ['Fès-Meknès',33.45,-4.75],
+ ['Rabat-Salé-Kénitra',34.15,-6.35],
+ ['Béni Mellal-Khénifra',32.4,-6.4],
+ ['Casablanca-Settat',33.15,-7.75],
+ ['Marrakech-Safi',31.6,-8.4],
+ ['Drâa-Tafilalet',31.25,-5.45],
+ ['Souss-Massa',30.15,-8.6],
+ ['Guelmim-Oued Noun',28.75,-10.3],
+ ['Laâyoune-Sakia El Hamra',26.55,-12.7],
+ ['Dakhla-Oued Ed-Dahab',23.45,-14.6]
+]
+const labels=L.layerGroup().addTo(map)
+function labelRegions(){
+ labels.clearLayers()
+ const zoom=map.getZoom()
+ if(zoom>=8)towns.addTo(map)
+ else towns.remove()
+ const size=map.getSize()
+ const bottom=[54,54]
+ const side=[0,1,1,0,1,0,0,1,0,0,1,1]
+ regions.forEach(([name,lat,lon],i)=>{
+   const anchor=map.latLngToContainerPoint([lat,lon])
+   if(!map.getBounds().contains([lat,lon]))return
+   const right=side[i]
+   const width=Math.min(164,size.x*.39)
+   const x=right?Math.min(size.x-width/2-6,anchor.x+width/2+12):
+                     Math.max(width/2+6,anchor.x-width/2-12)
+   const y=Math.max(bottom[right],anchor.y)
+   bottom[right]=y+30
+   const xy=map.containerPointToLatLng([x,y])
+   L.polyline([[lat,lon],xy],{interactive:false,weight:1,color:'#409e99'}).addTo(labels)
+   L.marker(xy,{interactive:false,keyboard:false,pane:'overlayPane',
+     icon:L.divIcon({className:'region',html:name,iconSize:[width,28]})}).addTo(labels)
+ })
+}
+map.on('moveend',()=>queueMicrotask(labelRegions))
 function draw(){
  document.body.classList.toggle('dark',!!args.night)
  if(args.density){
@@ -170,22 +208,18 @@ function resize(){
  if(!document.fullscreenElement)send('setFrameHeight',{height})
  map.invalidateSize()
 }
-window.addEventListener('resize',resize)
+window.addEventListener('resize',()=>{resize();if(mode&&!following)reset()})
 window.addEventListener('message',e=>{
  if(e.source!==parent || e.origin!==location.origin || e.data.type!=='streamlit:render')return
  args=e.data.args
  resize()
  if(!map.hasLayer(area)){
    area.setLatLngs(args.outline).addTo(map)
-   towns.addTo(map)
  }
  area.setStyle({fillColor:args.night?'#143649':'#e0f3ed'})
  if(mode!==args.mode){
    mode=args.mode
-   let camera
-   try{camera=JSON.parse(sessionStorage.getItem('ag-country-camera-'+mode))}catch{}
-   if(camera)map.setView(camera.slice(0,2),camera[2])
-   else reset()
+   reset()
  }
  draw()
 })

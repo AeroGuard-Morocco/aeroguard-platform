@@ -17,7 +17,7 @@ from pymongo import MongoClient, ASCENDING, DESCENDING
 
 def store_record(db, r):
     mode = r["mode"]
-    if mode not in ("live", "demo", "replay") or (mode == "live" and r.get("source") not in ("opensky", "adsb.lol")):
+    if mode not in ("live", "demo", "replay") or (mode == "live" and r.get("source") not in ("opensky", "adsb.lol", "flyitalyadsb")):
         raise ValueError("Invalid source or mode")
     icao = str(r["icao24"])
     event_id = str(r["event_id"])

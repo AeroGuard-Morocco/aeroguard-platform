@@ -21,7 +21,7 @@ def number(value, factor=1):
         return value * factor
 
 
-def normalize(payload):
+def normalize(payload, source="adsb.lol"):
     now = number(payload["now"])
     if now is None:
         raise ValueError("now")
@@ -49,7 +49,7 @@ def normalize(payload):
                    velocity_mps=number(ac.get("gs"), 1852 / 3600),
                    vertical_rate_mps=rate if rate is not None else number(ac.get("geom_rate"), .00508),
                    heading_deg=track % 360 if track is not None else None,
-                   mode="live", source="adsb.lol")
+                   mode="live", source=source)
 
 
 def retry_delay(status, header, failures, interval):
@@ -61,12 +61,22 @@ def retry_delay(status, header, failures, interval):
     return max(interval, floor, delay, min(3600, interval * 2 ** min(failures, 6)))
 
 
-def get_flights(interval=180, once=False):
+FLY_INTERVAL = 10  # 267,840 requests per 31 days
+
+
+def get_flights(interval=180, once=False, *, flyitaly=False):
+    source = "flyitalyadsb" if flyitaly else "adsb.lol"
+    if flyitaly:
+        key = os.getenv("FLYITALYADSB_API_KEY", "").strip()
+        if not key:
+            raise RuntimeError("FLYITALYADSB_API_KEY manquante")
     # Shared volume on EC2. Reserve each attempt before network I/O.
     state = Path(os.getenv("ADSB_STATE_DIR", str(Path.home() / ".aeroguard-adsblol")))
+    if flyitaly:
+        state /= source
     state.mkdir(parents=True, exist_ok=True)
     deadline = state / "next"
-    interval = max(interval, MIN_INTERVAL)
+    interval = max(interval, FLY_INTERVAL if flyitaly else MIN_INTERVAL)
 
     def reserve(seconds):
         tmp = state / "next.tmp"
@@ -96,10 +106,14 @@ def get_flights(interval=180, once=False):
                 index = int(cursor.read_text()) % len(CENTERS) if cursor.exists() else 0
                 lat, lon = CENTERS[index]
                 url = f"https://api.adsb.lol/v2/point/{lat}/{lon}/{RADIUS_NM}"
-                response = requests.get(url, timeout=(8, 30), allow_redirects=False)
+                headers = {}
+                if flyitaly:
+                    url = f"https://api.flyitalyadsb.com/v2/lat/{lat}/lon/{lon}/dist/500"
+                    headers = {"X-Api-Key": key}
+                response = requests.get(url, headers=headers, timeout=(8, 30), allow_redirects=False)
                 if response.status_code != 200:
                     raise requests.HTTPError(str(response.status_code))
-                rows = list(normalize(response.json()))
+                rows = list(normalize(response.json(), source))
                 reserve(interval)
                 tmp = state / "sector.tmp"
                 tmp.write_text(str((index + 1) % len(CENTERS)))
@@ -111,7 +125,7 @@ def get_flights(interval=180, once=False):
                 header = response.headers.get("Retry-After", "") if response is not None else ""
                 delay = retry_delay(status, header, failures, interval)
                 reserve(delay)
-                print(f"adsb.lol HTTP {status}, pause {delay:.0f}s", flush=True)
+                print(f"{source} HTTP {status}, pause {delay:.0f}s", flush=True)
                 if once:
                     raise
         time.sleep(delay)

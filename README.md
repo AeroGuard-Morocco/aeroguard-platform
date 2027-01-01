@@ -1,6 +1,6 @@
 # AeroGuard Morocco — projet Big Data & Machine Learning, architecture complète
 
-**Streaming EC2** · [adsb.lol par défaut, OpenSky en option, commandes et licence ODbL](docs/DEMARRAGE_EC2_ADSBLOL.md)
+**Streaming EC2** · FlyItalyADSB par défaut. Définir `FLYITALYADSB_API_KEY` dans le fichier local `.env`. Avec `FLIGHT_INTERVAL_S=10`, les trois rayons de 500 km sont interrogés à tour de rôle en environ 30 s. Données [FlyItalyADSB](https://flyitalyadsb.com/), CC BY-SA 4.0.
 
 **Professional Edition** · [Démarrer les deux interfaces](docs/DEMARRAGE_APPLICATION.md) · [Parcours des sept pages](docs/INTERFACE_PROFESSIONNELLE.md) · [Validation et mesures](reports/VALIDATION_PROFESSIONAL_EDITION.md)
 
@@ -28,7 +28,7 @@ API Open-Meteo -------+                                |
                                                     |
                                     Test holdout -> Bundle SHA256
                                                     |
-LIVE adsb.lol -----> Kafka flights ----+            |
+LIVE FlyItalyADSB -----> Kafka flights ----+            |
 Open-Meteo live ---> Kafka weather ----+----> Flink (état + scoring)
 Replay historique -> Kafka flights ----+           |
                                               Kafka scored

@@ -73,6 +73,9 @@ def render():
         table.loc[table.source.eq("adsb.lol"), "attribution"] = (
             "© contributeurs adsb.lol https://www.adsb.lol/ · ODbL 1.0 "
             "https://opendatacommons.org/licenses/odbl/1-0/")
+    if "source" in table:
+        table.loc[table.source.eq("flyitalyadsb"), "attribution"] = (
+            "FlyItalyADSB https://flyitalyadsb.com/ · CC BY-SA 4.0")
     download(table, f"alertes_{mode()}")
 
 

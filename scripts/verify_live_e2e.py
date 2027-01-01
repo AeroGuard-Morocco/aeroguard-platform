@@ -37,7 +37,7 @@ def main(output_path=Path("reports/live_e2e.json")):
     except Exception as exc:
         app = None
         errors.append("Carte absente" if isinstance(exc, LookupError) else "Streamlit " + type(exc).__name__)
-    provider = os.getenv("FLIGHT_PROVIDER", "adsb.lol")
+    provider = os.getenv("FLIGHT_PROVIDER", "flyitalyadsb")
     report["source"] = provider
     since = int(os.getenv("LIVE_CHECK_SINCE", "0"))
     ids = set()
